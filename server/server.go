@@ -7,7 +7,10 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/gorilla/websocket"
 
@@ -20,7 +23,43 @@ var webFS embed.FS
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
-	CheckOrigin:     func(r *http.Request) bool { return true },
+	CheckOrigin:     sameOrigin,
+}
+
+// sameOrigin allows WebSocket connections only from pages served by this
+// server (or from extra origins listed in ALLOWED_ORIGINS, comma-separated).
+// Requests without an Origin header (non-browser clients) are allowed.
+func sameOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	u, err := url.Parse(origin)
+	if err != nil {
+		return false
+	}
+	if strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	for _, o := range strings.Split(os.Getenv("ALLOWED_ORIGINS"), ",") {
+		if o = strings.TrimSpace(o); o != "" && strings.EqualFold(o, origin) {
+			return true
+		}
+	}
+	return false
+}
+
+// securityHeaders adds basic browser security headers to every response.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		h.Set("Strict-Transport-Security", "max-age=31536000")
+		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Server is the main HTTP server.
@@ -68,6 +107,9 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		log.Printf("[ws] upgrade error: %v", err)
 		return
 	}
+	// Clients only send close/ping frames; cap message size so a client
+	// cannot make the server buffer large payloads.
+	conn.SetReadLimit(512)
 	c := &client{conn: conn, send: make(chan []byte, 256)}
 	s.hub.register(c)
 	go c.writePump()
@@ -84,7 +126,14 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 // Start begins listening (blocking).
 func (s *Server) Start() error {
 	log.Printf("[server] listening on http://localhost%s", s.addr)
-	return http.ListenAndServe(s.addr, s.mux)
+	srv := &http.Server{
+		Addr:              s.addr,
+		Handler:           securityHeaders(s.mux),
+		ReadHeaderTimeout: 10 * time.Second, // slow-header (Slowloris) protection
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 16,
+	}
+	return srv.ListenAndServe()
 }
 
 // handleConfigJS exposes public client settings. CARTO_KEY is a browser-side
