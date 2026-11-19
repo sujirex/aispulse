@@ -49,10 +49,35 @@ func sameOrigin(r *http.Request) bool {
 	return false
 }
 
-// securityHeaders adds basic browser security headers to every response.
+// cspBase is the Content-Security-Policy for the web UI. Scripts may only come
+// from this server (no inline scripts); map tiles come from CARTO. Inline
+// style attributes are still allowed because the UI and Leaflet use them.
+const cspBase = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data: blob: https://basemaps.cartocdn.com https://*.basemaps.cartocdn.com; " +
+	"font-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+
+// safeHost reports whether h is a plain host[:port] that can go into a header.
+func safeHost(h string) bool {
+	if h == "" || len(h) > 253 {
+		return false
+	}
+	for _, c := range h {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '-' || c == ':') {
+			return false
+		}
+	}
+	return true
+}
+
+// securityHeaders adds browser security headers to every response.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
+		connect := "connect-src 'self'"
+		if safeHost(r.Host) {
+			connect += " wss://" + r.Host + " ws://" + r.Host
+		}
+		h.Set("Content-Security-Policy", cspBase+"; "+connect)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
