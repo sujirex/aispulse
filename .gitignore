@@ -1,3 +1,12 @@
 aispulse
 aispulse.exe
 *.exe
+
+# Secrets: never commit (added in security review, Nov 2026)
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
