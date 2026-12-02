@@ -2,9 +2,10 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Fleet, length, beam, type Vessel, type Source } from '../lib/ais/model';
-import { BalticFeed, NorwayFeed, IndiaFeed, type Feed, type FeedStatus } from '../lib/feeds';
+import { makeFeeds, type FeedStatus } from '../lib/feeds';
+import { REGION, isRegion, sourceNote } from '../lib/regions';
 import { CATEGORIES, catColour, NAV_STATUS, shipTypeText, mmsiInfo, imoValid, type Category } from '../lib/ais/codes';
-import { PORTS, LANES, SIM_SPEEDUP } from '../lib/sim';
+import { PORTS, LANES } from '../lib/sim';
 import { vesselDrawing } from '../lib/drawing';
 import { wikiShip } from '../lib/wiki';
 import { fmtLat, fmtLon, greatCircle } from '../lib/nav';
@@ -14,24 +15,20 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '
 const fmt = (x: number | undefined | null, d = 1) => (x == null || !isFinite(x) ? '—' : x.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d }));
 const ago = (t?: number) => { if (!t) return '—'; const s = Math.max(0, (Date.now() - t) / 1000); return s < 90 ? `${Math.round(s)} s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; };
 
-const REGIONS: Record<Source, { center: [number, number]; zoom: number; attr: string }> = {
-  baltic: { center: [60.0, 22.0], zoom: 6, attr: 'AIS: <a href="https://www.digitraffic.fi/en/" target="_blank" rel="noopener">Fintraffic / digitraffic.fi</a>, CC BY 4.0' },
-  norway: { center: [64.5, 12.0], zoom: 5, attr: 'AIS: <a href="https://www.kystverket.no/en/sea-transport-and-ports/ais/access-to-ais-data/" target="_blank" rel="noopener">Norwegian Coastal Administration</a> via BarentsWatch, NLOD 2.0' },
-  india: { center: [15.8, 79.5], zoom: 5, attr: `Simulated traffic (${SIM_SPEEDUP}× real time) — not real ships` },
-};
-
 /* ---------- state ---------- */
 const fleet = new Fleet();
-const feeds: Record<Source, Feed> = { baltic: new BalticFeed(fleet), norway: new NorwayFeed(fleet), india: new IndiaFeed(fleet) };
+const feeds = makeFeeds(fleet);
 const params = new URLSearchParams(location.search);
-let region: Source = (['baltic', 'norway', 'india'].includes(params.get('r') ?? '') ? params.get('r') : 'baltic') as Source;
+const rq = params.get('r');
+let region: Source = isRegion(rq) ? rq : 'baltic';
 let selected: number | null = params.get('mmsi') ? Number(params.get('mmsi')) : null;
 let follow = false, showTrack = true;
 const hidden = new Set<Category>();
+const STALE_MS = 30 * 60_000;
 let query = '', movingOnly = false;
 
 /* ---------- map ---------- */
-const map = L.map('map', { zoomControl: false, worldCopyJump: true, preferCanvas: true, attributionControl: false }).setView(REGIONS[region].center, REGIONS[region].zoom);
+const map = L.map('map', { zoomControl: false, worldCopyJump: true, preferCanvas: true, attributionControl: false }).setView(REGION[region].center, REGION[region].zoom);
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 const dark = () => document.documentElement.getAttribute('data-theme') === 'dark';
 let base = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'base-tiles' }).addTo(map);
@@ -66,6 +63,7 @@ const ShipLayer = L.Layer.extend({
       this._pts.push({ x: p.x, y: p.y, mmsi: v.mmsi });
       const col = catColour(v.cat), hdg = v.heading ?? v.cog, moving = (v.sog ?? 0) > 0.5 && hdg != null;
       g.fillStyle = col; g.strokeStyle = dark() ? 'rgba(0,0,0,.6)' : 'rgba(255,255,255,.9)'; g.lineWidth = 1;
+      g.globalAlpha = v.t && Date.now() - v.t > STALE_MS ? 0.35 : 1;   // not heard for 30 min: faded
       const Lm = length(v), Bm = beam(v);
       if (z >= 13 && Lm && Bm && hdg != null) {
         // true-scale outline around the antenna point
@@ -73,12 +71,13 @@ const ShipLayer = L.Layer.extend({
         const a = (v.a ?? Lm / 2) / mpp, b = (v.b ?? Lm / 2) / mpp, cc = (v.c ?? Bm / 2) / mpp, d = (v.d ?? Bm / 2) / mpp;
         g.save(); g.translate(p.x, p.y); g.rotate((hdg * Math.PI) / 180);
         g.beginPath(); g.moveTo(-cc, b); g.lineTo(-cc, -a + Bm / mpp * 0.6); g.lineTo((d - cc) / 2, -a); g.lineTo(d, -a + Bm / mpp * 0.6); g.lineTo(d, b); g.closePath();
-        g.globalAlpha = 0.75; g.fill(); g.globalAlpha = 1; g.stroke(); g.restore();
+        g.globalAlpha *= 0.75; g.fill(); g.stroke(); g.restore();
       } else if (moving) {
         g.save(); g.translate(p.x, p.y); g.rotate((hdg! * Math.PI) / 180);
         g.beginPath(); g.moveTo(0, -r * 2.1); g.lineTo(r * 1.15, r * 1.3); g.lineTo(0, r * 0.6); g.lineTo(-r * 1.15, r * 1.3); g.closePath();
         g.fill(); g.stroke(); g.restore();
       } else { g.beginPath(); g.arc(p.x, p.y, r * 0.8, 0, Math.PI * 2); g.fill(); g.stroke(); }
+      g.globalAlpha = 1;
       if (v.mmsi === selected) { g.beginPath(); g.arc(p.x, p.y, r * 3.2, 0, Math.PI * 2); g.strokeStyle = dark() ? '#A78BFA' : '#6D28D9'; g.lineWidth = 2.5; g.stroke(); }
       if (z >= 11 && v.name) { g.fillStyle = dark() ? '#D5D9E5' : '#2A2E3A'; g.font = '600 10.5px Geist, system-ui, sans-serif'; g.fillText(v.name, p.x + r * 2.2, p.y - r); }
     }
@@ -169,7 +168,7 @@ function renderDetail() {
         <button type="button" data-link>Copy link</button>
         <a href="/tools/cpa/?lat1=${v.lat!.toFixed(4)}&lon1=${v.lon!.toFixed(4)}&sog1=${v.sog ?? 0}&cog1=${v.cog ?? 0}">CPA with…</a>
       </div>
-      <p class="vd-note">${sim ? 'Simulated vessel: names, positions and dimensions are invented for the demo.' : `Source: ${v.source === 'baltic' ? 'Fintraffic Digitraffic (CC BY 4.0)' : 'Norwegian Coastal Administration open AIS (NLOD 2.0)'} · AIS is broadcast by the ship and can be wrong, late or missing.`}</p>
+      <p class="vd-note">${sim ? 'Simulated vessel: names, positions and dimensions are invented for the demo.' : `Source: ${esc(sourceNote(v.source, v.via))} · AIS is broadcast by the ship and can be wrong, late or missing.${v.t && Date.now() - v.t > STALE_MS ? ' Last heard over 30 minutes ago: the ship may have moved.' : ''}`}</p>
     </div>`;
   if (!keep && !sim && v.imo && imoValid(v.imo)) loadWiki(v.imo, v.mmsi);
 }
@@ -231,10 +230,10 @@ function toast(msg: string) {
 /* ---------- status, attribution, refresh ---------- */
 function showStatus(s: FeedStatus) {
   const el = $('[data-status]'); el.className = `status ${s.state}`;
-  $('[data-status-text]').textContent = `${s.msg}${s.count != null ? ` · ${s.count} vessels` : ''}${s.rate ? ` · ${Math.round(s.rate)} msg/s` : ''}${s.updated ? ` · ${new Date(s.updated).toLocaleTimeString('en-GB')}` : ''}`;
+  $('[data-status-text]').textContent = `${s.msg}${s.count != null ? ` · ${s.count} vessels` : ''}${s.fresh != null ? ` (${s.fresh} heard in 30 min)` : ''}${s.rate ? ` · ${Math.round(s.rate)} msg/s` : ''}${s.updated ? ` · ${new Date(s.updated).toLocaleTimeString('en-GB')}` : ''}`;
 }
 function attribution() {
-  $('[data-attr]').innerHTML = `${REGIONS[region].attr} · Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors${map.hasLayer(seamarks) ? ' · Sea marks © <a href="https://openseamap.org" target="_blank" rel="noopener">OpenSeaMap</a> (CC BY-SA)' : ''} · Photos: Wikimedia Commons, credited per image`;
+  $('[data-attr]').innerHTML = `${REGION[region].attr} · Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors${map.hasLayer(seamarks) ? ' · Sea marks © <a href="https://openseamap.org" target="_blank" rel="noopener">OpenSeaMap</a> (CC BY-SA)' : ''} · Photos: Wikimedia Commons, credited per image`;
 }
 let pending = false;
 function refresh() {
@@ -248,16 +247,17 @@ function refresh() {
 }
 for (const f of Object.values(feeds)) f.onStatus((s) => { if (f.source === region) { showStatus(s); refresh(); } });
 
+const regionSel = $<HTMLSelectElement>('[data-region]');
 function setRegion(r: Source, first = false) {
   feeds[region].stop(); region = r; if (!first) { selected = null; renderDetail(); trackLayer.clearLayers(); }
-  document.querySelectorAll<HTMLElement>('[data-region]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.region === r)));
+  regionSel.value = r; regionSel.dataset.kind = REGION[r].kind;
   $('[data-sim-note]').hidden = r !== 'india';
   r === 'india' ? indiaLayer.addTo(map) : indiaLayer.remove();
-  if (!first) map.setView(REGIONS[r].center, REGIONS[r].zoom);
+  if (!first) map.setView(REGION[r].center, REGION[r].zoom);
   const u = new URL(location.href); u.search = `?r=${r}${selected ? `&mmsi=${selected}` : ''}`; history.replaceState(null, '', u);
   attribution(); showStatus(feeds[r].status); feeds[r].start(); refresh();
 }
-document.querySelectorAll<HTMLElement>('[data-region]').forEach((b) => b.addEventListener('click', () => setRegion(b.dataset.region as Source)));
+regionSel.addEventListener('change', () => { if (isRegion(regionSel.value)) setRegion(regionSel.value); });
 
 // theme
 document.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {

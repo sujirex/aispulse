@@ -3,7 +3,7 @@ import { Fleet, type Source } from './ais/model';
 import { decodeEta } from './ais/codes';
 import { IndiaSim } from './sim';
 
-export interface FeedStatus { state: 'idle' | 'loading' | 'live' | 'error'; msg: string; updated?: number; count?: number; rate?: number }
+export interface FeedStatus { state: 'idle' | 'loading' | 'live' | 'error'; msg: string; updated?: number; count?: number; rate?: number; fresh?: number }
 type Listener = (s: FeedStatus) => void;
 
 export interface Feed { source: Source; start(): void; stop(): void; status: FeedStatus; onStatus(fn: Listener): void }
@@ -61,41 +61,59 @@ export class BalticFeed extends Base {
   }
 }
 
-/* ---------- Norway: Norwegian Coastal Administration open AIS (NLOD 2.0) via BarentsWatch, through our function ---------- */
-type NoRow = [number, number, number, number | null, number | null, number | null, number | null, number | null, string | null, number | null,
-  string | null, number | null, string | null, number | null, number | null, number | null, number | null, number | null, number | null, string | null];
-export class NorwayFeed extends Base {
-  source: Source = 'norway';
+/* ---------- Row feeds: our functions return compact rows (same layout for Norway and community regions) ---------- */
+type Row = [number, number, number, number | null, number | null, number | null, number | null, number | null, string | null, number | null,
+  string | null, number | null, string | null, number | null, number | null, number | null, number | null, number | null, number | null, string | null, string?];
+interface RowReply { error?: string; message?: string; updated?: number; truncated?: boolean; vessels?: Row[] }
+
+abstract class RowFeed extends Base {
   private timer: ReturnType<typeof setTimeout> | null = null;
+  protected abstract url: string;
+  protected abstract live: string;
   start() { this.stop(); this.tick(); }
   stop() { if (this.timer) clearTimeout(this.timer); this.timer = null; }
   private async tick() {
-    if (this.status.state !== 'live') this.set({ ...this.status, state: 'loading', msg: 'Loading Norwegian AIS…' });
+    if (this.status.state !== 'live') this.set({ ...this.status, state: 'loading', msg: 'Loading AIS…' });
     let wait = 60_000;
     try {
-      const r = await fetch('/api/norway', { cache: 'no-store' });
-      const j = await r.json() as { error?: string; message?: string; updated?: number; vessels?: NoRow[] };
-      if (j.error === 'not-configured') { this.set({ state: 'error', msg: 'Norway feed not configured yet (BarentsWatch client missing on the server)' }); wait = 300_000; }
+      const r = await fetch(this.url, { cache: 'no-store' });
+      const j = await r.json().catch(() => ({ error: 'proxy', message: `server returned HTTP ${r.status}` })) as RowReply;
+      if (j.error === 'not-configured') { this.set({ state: 'error', msg: 'Feed not configured on the server yet' }); wait = 300_000; }
       else if (j.error || !j.vessels) throw new Error(j.message || j.error || `proxy ${r.status}`);
       else {
-        for (const [mmsi, lat, lon, sog, cog, hdg, nav, t, name, type, call, imo, dest, eta, a, b, c, d, draught, cls] of j.vessels) {
-          this.fleet.position(mmsi, 'norway', {
+        for (const [mmsi, lat, lon, sog, cog, hdg, nav, t, name, type, call, imo, dest, eta, a, b, c, d, draught, cls, via] of j.vessels) {
+          this.fleet.position(mmsi, this.source, {
             lat, lon, t: t ?? Date.now(), sog: sog == null || sog >= 102.3 ? undefined : sog, cog: cog == null || cog >= 360 ? undefined : cog,
             heading: hdg == null || hdg === 511 ? undefined : hdg, navStat: nav ?? undefined,
           });
-          this.fleet.statics(mmsi, 'norway', {
+          this.fleet.statics(mmsi, this.source, {
             name: name ?? undefined, shipType: type ?? undefined, callSign: call ?? undefined, imo: imo || undefined, destination: dest ?? undefined,
             eta: decodeEta(eta), a: a ?? undefined, b: b ?? undefined, c: c ?? undefined, d: d ?? undefined, draught: draught || undefined,
-            cls: cls === 'B' ? 'B' : cls === 'A' ? 'A' : undefined,
+            cls: cls === 'B' ? 'B' : cls === 'A' ? 'A' : undefined, via: via ?? undefined,
           });
         }
-        this.set({ state: 'live', msg: 'Live · Kystverket open AIS via BarentsWatch', updated: j.updated ?? Date.now(), count: j.vessels.length });
+        const fresh = j.vessels.filter((v) => v[7] && Date.now() - v[7] < 30 * 60_000).length;
+        this.set({ state: 'live', msg: this.live, updated: j.updated ?? Date.now(), count: j.vessels.length, fresh });
       }
     } catch (e) {
-      this.set({ state: 'error', msg: `Norwegian feed unavailable (${e instanceof Error ? e.message : 'network'}) — retrying` });
+      this.set({ state: 'error', msg: `Feed unavailable (${e instanceof Error ? e.message : 'network'}) — retrying` });
     }
     this.timer = setTimeout(() => this.tick(), wait);
   }
+}
+
+/** Norway: Norwegian Coastal Administration open AIS (NLOD 2.0) via BarentsWatch, through /api/norway */
+export class NorwayFeed extends RowFeed {
+  source: Source = 'norway';
+  protected url = '/api/norway';
+  protected live = 'Live · BarentsWatch / Kystverket';
+}
+
+/** Community regions: Open Waters AIS (AISHub, aisstream.io, volunteers), through /api/community */
+export class CommunityFeed extends RowFeed {
+  protected url: string;
+  protected live = 'Live · community network (Open Waters AIS)';
+  constructor(fleet: Fleet, public source: Source) { super(fleet); this.url = `/api/community?r=${source}`; }
 }
 
 /* ---------- India: simulation (clearly labelled) ---------- */
@@ -110,4 +128,13 @@ export class IndiaFeed extends Base {
     this.timer = setInterval(() => { this.sim.step(2); this.set({ state: 'live', msg: 'Simulation · not real ships', updated: Date.now(), count: this.sim.count }); }, 2000);
   }
   stop() { if (this.timer) clearInterval(this.timer); this.timer = null; }
+}
+
+/** One feed per region */
+export function makeFeeds(fleet: Fleet): Record<Source, Feed> {
+  return {
+    baltic: new BalticFeed(fleet), norway: new NorwayFeed(fleet), india: new IndiaFeed(fleet),
+    'india-west': new CommunityFeed(fleet, 'india-west'), gulf: new CommunityFeed(fleet, 'gulf'),
+    singapore: new CommunityFeed(fleet, 'singapore'), 'us-east': new CommunityFeed(fleet, 'us-east'),
+  };
 }

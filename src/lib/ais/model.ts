@@ -1,7 +1,7 @@
-/** Vessel model shared by every feed (Baltic, Norway, India simulation). */
+/** Vessel model shared by every feed (official, community and the India simulation). */
 import { shipCategory, type Category } from './codes';
 
-export type Source = 'baltic' | 'norway' | 'india';
+export type Source = 'baltic' | 'norway' | 'india-west' | 'gulf' | 'singapore' | 'us-east' | 'india';
 export interface Vessel {
   mmsi: number;
   source: Source;
@@ -15,6 +15,7 @@ export interface Vessel {
   posAcc?: boolean; cls?: 'A' | 'B';
   t?: number;                                                // position time, ms epoch
   tStatic?: number;
+  via?: string;                                              // receiving network for community data (aishub, aisstream, station…)
   track: { t: number; lat: number; lon: number; sog?: number }[];
 }
 

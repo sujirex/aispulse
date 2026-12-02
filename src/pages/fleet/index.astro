@@ -1,11 +1,12 @@
 ---
 import AppShell from '../../layouts/AppShell.astro';
+import { REGIONS, KIND_LABEL } from '../../lib/regions';
 ---
 <AppShell title="Fleet table" description="Every vessel in a region as a sortable table — name, MMSI, IMO, flag, type, status, speed, destination and size — with CSV export." pageKey="fleet" crumb="Live">
   <div class="page-head">
     <div><h1>Fleet table</h1><p data-status>Loading…</p></div>
     <div class="actions">
-      <select data-region aria-label="Region"><option value="baltic">Baltic — live</option><option value="norway">Norway — live</option><option value="india">India — simulated</option></select>
+      <select data-region aria-label="Region">{REGIONS.map((r) => <option value={r.key}>{r.label} — {KIND_LABEL[r.kind]}</option>)}</select>
       <input type="search" data-q placeholder="Filter…" aria-label="Filter vessels" />
       <button type="button" class="btn" data-csv>CSV</button>
     </div>
@@ -17,14 +18,15 @@ import AppShell from '../../layouts/AppShell.astro';
 
 <script>
   import { Fleet, length, type Vessel, type Source } from '../../lib/ais/model';
-  import { BalticFeed, NorwayFeed, IndiaFeed, type Feed } from '../../lib/feeds';
+  import { makeFeeds } from '../../lib/feeds';
+  import { REGION, isRegion } from '../../lib/regions';
   import { NAV_STATUS, shipTypeText, mmsiInfo, catColour } from '../../lib/ais/codes';
   const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
   const fleet = new Fleet();
-  const feeds: Record<Source, Feed> = { baltic: new BalticFeed(fleet), norway: new NorwayFeed(fleet), india: new IndiaFeed(fleet) };
-  const ATTR: Record<Source, string> = { baltic: 'AIS data: Fintraffic / digitraffic.fi, CC BY 4.0.', norway: 'AIS data: Norwegian Coastal Administration open AIS, NLOD 2.0.', india: 'Simulated vessels — invented for the demo.' };
+  const feeds = makeFeeds(fleet);
   const sel = document.querySelector<HTMLSelectElement>('[data-region]')!, q = document.querySelector<HTMLInputElement>('[data-q]')!;
-  let region = (new URLSearchParams(location.search).get('r') as Source) || 'baltic'; sel.value = region;
+  const rq = new URLSearchParams(location.search).get('r');
+  let region: Source = isRegion(rq) ? rq : 'baltic'; sel.value = region;
   type Col = { k: string; label: string; v: (x: Vessel) => string | number; num?: boolean };
   const COLS: Col[] = [
     { k: 'name', label: 'Name', v: (x) => x.name || '' }, { k: 'mmsi', label: 'MMSI', v: (x) => x.mmsi, num: true }, { k: 'imo', label: 'IMO', v: (x) => x.imo ?? '', num: true },
@@ -51,10 +53,10 @@ import AppShell from '../../layouts/AppShell.astro';
   q.addEventListener('input', render);
   function start(r: Source) {
     feeds[region].stop(); region = r; document.querySelector<HTMLElement>('[data-sim]')!.hidden = r !== 'india';
-    document.querySelector<HTMLElement>('[data-attr]')!.textContent = ATTR[r]; feeds[r].start(); render();
+    document.querySelector<HTMLElement>('[data-attr]')!.innerHTML = REGION[r].attr; feeds[r].start(); render();
     history.replaceState(null, '', `?r=${r}`);
   }
-  sel.addEventListener('change', () => start(sel.value as Source));
+  sel.addEventListener('change', () => { if (isRegion(sel.value)) start(sel.value); });
   for (const f of Object.values(feeds)) f.onStatus(() => { if (f.source === region) render(); });
   document.querySelector('[data-csv]')!.addEventListener('click', () => {
     const qq = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`;

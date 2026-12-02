@@ -1,9 +1,11 @@
 ---
 import '../styles/tokens.css';
 import { CATEGORIES } from '../lib/ais/codes';
+import { REGIONS, KIND_LABEL } from '../lib/regions';
+const groups = [['live', 'Official open data'], ['community', 'Community network'], ['sim', 'Demo']] as const;
 const site = 'https://aispulse.sujikumar.com/';
 const title = 'AISPulse — live vessel tracking and AIS tools';
-const description = 'Live AIS vessel map with real ships from the Baltic (Fintraffic) and Norway (Kystverket), a simulated Indian coast, vessel photos and details, to-scale drawings, tracks and navigation tools.';
+const description = 'Live AIS vessel map: the Baltic (Fintraffic), Norway (BarentsWatch), and community data for West India, the Gulf, Singapore and New York, with vessel photos, to-scale drawings, tracks and navigation tools.';
 ---
 <!doctype html>
 <html lang="en">
@@ -31,11 +33,11 @@ const description = 'Live AIS vessel map with real ships from the Baltic (Fintra
   <div class="stripe" aria-hidden="true"></div>
   <header class="bar">
     <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28" /><span>AISPulse</span></a>
-    <nav class="regions" aria-label="Region">
-      <button type="button" data-region="baltic" aria-pressed="true"><span class="dot live"></span>Baltic <small>live</small></button>
-      <button type="button" data-region="norway" aria-pressed="false"><span class="dot live"></span>Norway <small>live</small></button>
-      <button type="button" data-region="india" aria-pressed="false"><span class="dot sim"></span>India <small>simulated</small></button>
-    </nav>
+    <label class="regions"><span class="dot" aria-hidden="true"></span><span class="sr-only">Region</span>
+      <select data-region data-kind="live">
+        {groups.map(([k, g]) => <optgroup label={g}>{REGIONS.filter((r) => r.kind === k).map((r) => <option value={r.key}>{r.label} · {KIND_LABEL[r.kind]}</option>)}</optgroup>)}
+      </select>
+    </label>
     <nav class="links" aria-label="Pages">
       <a href="/fleet/">Fleet</a><a href="/tools/cpa/">Tools</a><a href="/guide/">Guide</a>
     </nav>
@@ -47,7 +49,7 @@ const description = 'Live AIS vessel map with real ships from the Baltic (Fintra
   <main class="stage">
     <aside class="side" data-side aria-label="Vessels">
       <div class="status" data-status><span class="pulse"></span><span data-status-text>Starting…</span></div>
-      <div class="sim-note" data-sim-note hidden>Simulated traffic for demonstration — these are not real ships. There is no free open live AIS feed for Indian waters.</div>
+      <div class="sim-note" data-sim-note hidden>Simulated traffic for demonstration — these are not real ships. For real Indian traffic, choose India West (community network).</div>
       <label class="find"><span class="sr-only">Find a vessel</span><input type="search" placeholder="Name, MMSI, IMO or call sign" data-q autocomplete="off" /></label>
       <div class="kpis" data-kpis></div>
       <div class="cats" data-cats>
@@ -79,10 +81,13 @@ const description = 'Live AIS vessel map with real ships from the Baltic (Fintra
   .bar { flex: 0 0 auto; display: flex; align-items: center; gap: 14px; padding: 9px 16px; background: var(--card); border-bottom: 1px solid var(--border); z-index: 1000; }
   .brand { display: flex; align-items: center; gap: 9px; color: var(--ink); font-weight: 700; font-size: 16px; }
   .brand img { border-radius: 8px; }
-  .regions { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--plate); }
-  .regions button { display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; padding: 6px 12px; border-radius: 9px; font-weight: 600; font-size: 13px; color: var(--ink-2); cursor: pointer; }
-  .regions button small { font-weight: 500; color: var(--faint); font-size: 11px; }
-  .regions button[aria-pressed="true"] { background: var(--card); box-shadow: var(--shadow); color: var(--ink); }
+  .regions { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; border-radius: 12px; background: var(--plate); min-width: 0; }
+  .regions select { appearance: none; border: 0; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center; padding: 8px 30px 8px 0; font: 600 13px var(--font-sans); color: var(--ink); cursor: pointer; max-width: 260px; text-overflow: ellipsis; }
+  .regions select:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; border-radius: 8px; }
+  .regions select option, .regions select optgroup { color: initial; }
+  .regions:has(select[data-kind="live"]) .dot { background: var(--pass); }
+  .regions:has(select[data-kind="community"]) .dot { background: #0EA5E9; }
+  .regions:has(select[data-kind="sim"]) .dot { background: var(--warn); }
   .dot { width: 8px; height: 8px; border-radius: 50%; }
   .dot.live { background: var(--pass); } .dot.sim { background: var(--warn); }
   .links { margin-left: auto; display: flex; gap: 16px; font-size: 13.5px; font-weight: 600; }
@@ -172,7 +177,7 @@ const description = 'Live AIS vessel map with real ships from the Baltic (Fintra
   .spark .area { fill: var(--action-tint); stroke: none; }
   @media (max-width: 900px) {
     .links { display: none; }
-    .regions button small { display: none; }
+    .regions select { max-width: 46vw; font-size: 12.5px; }
     .side { position: absolute; left: 0; top: 0; bottom: 0; width: min(88vw, 320px); transform: translateX(-102%); transition: transform .25s var(--ease); box-shadow: var(--shadow); z-index: 750; }
     body.side-open .maptools { left: min(88vw, 320px); margin-left: 8px; }
     body.side-open .side { transform: none; }
