@@ -1,0 +1,143 @@
+---
+import '../styles/tokens.css';
+import { toolsBySection } from '../data/registry';
+
+interface Props { title: string; description: string; pageKey: string; crumb?: string }
+const { title, description, pageKey, crumb } = Astro.props;
+const groups = toolsBySection();
+const activeSection = groups.find((g) => g.tools.some((t) => t.key === pageKey))?.section;
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, '-');
+const path = Astro.url.pathname.endsWith('/') ? Astro.url.pathname : Astro.url.pathname + '/';
+const canonical = new URL(path, Astro.site).href;
+const ogImage = new URL('/og-image.png', Astro.site).href;
+const fullTitle = pageKey === 'home' ? 'AISPulse — live vessel tracking and AIS tools' : `${title} — AISPulse`;
+---
+<!doctype html>
+<html lang="en" data-page-key={pageKey} data-page-label={title}>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="author" content="Suji Kumar C" />
+  <title>{fullTitle}</title>
+  <meta name="description" content={description} />
+  {pageKey === 'not-found' ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="AISPulse" />
+  <meta property="og:title" content={fullTitle} />
+  <meta property="og:description" content={description} />
+  <meta property="og:url" content={canonical} />
+  <meta property="og:image" content={ogImage} />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
+  <meta name="theme-color" content="#FBFBFD" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#07080D" media="(prefers-color-scheme: dark)" />
+  <script is:inline src="/js/theme-init.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="stripe" aria-hidden="true"></div>
+  <header class="appbar">
+    <button class="icon-btn menu-btn" type="button" aria-label="Open menu" aria-expanded="false" data-menu>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28" /><span>AISPulse</span></a>
+    {crumb && <nav class="crumb" aria-label="Breadcrumb">{crumb} / <strong>{title}</strong></nav>}
+    <label class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <span class="sr-only">Find a tool or page</span>
+      <input id="tool-search" type="search" placeholder="Find a tool or page…" autocomplete="off" />
+      <kbd>/</kbd>
+    </label>
+    <button class="icon-btn" type="button" aria-label="Toggle dark mode" data-theme-toggle>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10z"/></svg>
+    </button>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" aria-label="Pages and tools">
+      <a class="nav-link" href="/" data-label="live map home">Live map</a>
+      {groups.map((g) => {
+        const live = g.tools;
+        const open = g.section === activeSection;
+        return (
+          <div class:list={['group', { open }]} data-group={slug(g.section)}>
+            <button class="group-head" type="button" aria-expanded={open ? 'true' : 'false'}>
+              {g.section}<span class="count">{live.length}</span>
+              <svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+            </button>
+            <div class="group-items">
+              {live.map((t) => (
+                <a class:list={['nav-link', 'sub', { active: t.key === pageKey }]} href={t.href} aria-current={t.key === pageKey ? 'page' : undefined}
+                   data-label={`${t.title} ${t.keywords ?? ''}`.toLowerCase()}>{t.title}</a>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      <p class="credit">Built by <a href="https://sujikumar.com/" rel="author">Suji Kumar C</a></p>
+    </aside>
+    <div class="backdrop" data-menu-close></div>
+    <main id="main" class="main"><slot /></main>
+  </div>
+
+  <script>
+    import { initShell } from '../scripts/shell';
+    initShell();
+  </script>
+
+  <style is:global>
+    .skip { position: absolute; left: -999px; top: 8px; z-index: 300; padding: 8px 12px; background: var(--card); border-radius: var(--r-md); }
+    .skip:focus { left: 8px; }
+    .stripe { height: 3px; background: var(--aurora); }
+    .appbar { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 14px; padding: 10px 20px; background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+    .brand { display: flex; align-items: center; gap: 9px; color: var(--ink); font-weight: 700; font-size: 16px; }
+    .brand img { border-radius: 8px; }
+    .crumb { font-size: 13px; color: var(--faint); }
+    .crumb strong { color: var(--ink); font-weight: 600; }
+    .search { flex: 0 1 380px; min-width: 0; margin-left: auto; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--plate-2); color: var(--faint); }
+    .search input { flex: 1; min-width: 0; width: 100%; border: 0; outline: none; background: transparent; font-size: 13.5px; color: var(--ink); }
+    .search input::-webkit-search-cancel-button { display: none; }
+    .search kbd { font-family: var(--font-mono); font-size: 11px; border: 1px solid var(--border-2); border-radius: 5px; padding: 0 5px; }
+    .icon-btn { flex: 0 0 38px; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card); color: var(--ink-2); cursor: pointer; }
+    .menu-btn { display: none; }
+    .shell { display: flex; align-items: flex-start; }
+    .sidebar { position: sticky; top: 61px; flex: 0 0 248px; height: calc(100vh - 61px); overflow-y: auto; padding: 12px 10px 24px; background: var(--card); border-right: 1px solid var(--border); font-size: 13.5px; }
+    .nav-link { display: block; padding: 8px 10px; border-radius: var(--r-sm); color: var(--ink-2); }
+    .nav-link:hover { background: var(--plate); color: var(--ink); }
+    .nav-link.sub { padding-left: 20px; }
+    .nav-link.active { background: var(--action-tint); color: var(--action); font-weight: 600; box-shadow: inset 3px 0 0 var(--action); }
+    .group-head { width: 100%; display: flex; align-items: center; gap: 8px; margin-top: 6px; padding: 9px 10px 7px; border: 0; border-radius: var(--r-sm); background: none; cursor: pointer; text-align: left;
+      font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+    .group-head:hover { color: var(--ink); background: var(--plate); }
+    .count, .soon-tag { margin-left: auto; font-size: 10px; letter-spacing: 0; border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; line-height: 16px; }
+    .soon-tag { color: var(--warn); border-color: var(--warn-line); }
+    .group.soon .group-head { cursor: default; opacity: .6; }
+    .group.soon .group-head:hover { background: none; color: var(--faint); }
+    .chev { transition: transform .2s var(--ease); }
+    .group.open .chev { transform: rotate(90deg); }
+    .group-items { display: none; padding-bottom: 4px; }
+    .group.open .group-items, .sidebar.searching .group.match .group-items { display: block; }
+    .sidebar.searching .group.soon, .is-hidden { display: none !important; }
+    .credit { margin: 20px 10px 0; font-size: 11.5px; color: var(--faint); }
+    .main { flex: 1 1 auto; min-width: 0; padding: 24px 28px 96px; }
+    .backdrop { display: none; }
+    @media (max-width: 900px) {
+      .menu-btn { display: inline-flex; }
+      .crumb { display: none; }
+      .search { flex: 1 1 auto; }
+      .sidebar { position: fixed; left: 0; top: 0; z-index: 120; height: 100vh; transform: translateX(-102%); transition: transform .25s var(--ease); box-shadow: var(--shadow); }
+      body.nav-open .sidebar { transform: none; }
+      .backdrop { display: block; position: fixed; inset: 0; z-index: 110; background: rgba(7,8,13,.45); opacity: 0; pointer-events: none; transition: opacity .2s; }
+      body.nav-open .backdrop { opacity: 1; pointer-events: auto; }
+      .main { padding: 16px 14px 120px; }
+      .appbar { gap: 10px; padding: 10px 12px; }
+    }
+    @media (max-width: 560px) { .search kbd { display: none; } }
+  </style>
+</body>
+</html>

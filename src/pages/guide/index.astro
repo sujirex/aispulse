@@ -1,0 +1,124 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import { NAV_STATUS, CATEGORIES, shipTypeText } from '../../lib/ais/codes';
+import { MESSAGE_NAMES } from '../../lib/ais/nmea';
+const types = [30, 31, 32, 33, 34, 35, 36, 37, 40, 50, 51, 52, 53, 54, 55, 58, 59, 60, 70, 71, 80, 84, 90];
+---
+<AppShell title="AIS Guide" description="How AIS works: Class A and B transponders, reporting intervals, message types, navigational status and ship type codes, antenna dimensions, MMSI structure, data sources, licences and limits." pageKey="guide" crumb="Reference">
+  <div class="page-head"><h1>AIS guide</h1><p>What the Automatic Identification System sends, how often, and how to read it — and where AISPulse's data comes from.</p></div>
+  <nav class="toc card" aria-label="On this page">
+    <a href="#what">What AIS is</a><a href="#classes">Class A and B</a><a href="#rates">Reporting rates</a><a href="#messages">Messages</a><a href="#status">Navigational status</a><a href="#types">Ship types</a><a href="#dims">Dimensions</a><a href="#mmsi">MMSI</a><a href="#sources">Data sources</a><a href="#limits">Limits</a>
+  </nav>
+
+  <section id="what" class="card"><h2>What AIS is</h2>
+    <p>Ships carry an AIS transponder that broadcasts who they are, where they are and what they are doing on two marine VHF channels (161.975 and 162.025 MHz). Other ships, shore stations and satellites receive it. SOLAS Chapter V requires AIS on ships of 300 GT and over on international voyages, cargo ships of 500 GT and over not on international voyages, and all passenger ships. Smaller craft often fit Class B units voluntarily.</p>
+    <svg class="dg" viewBox="0 0 680 190" role="img" aria-label="Ships, shore station and satellite exchanging AIS">
+      <path d="M0 150 Q340 140 680 150 L680 190 L0 190 Z" class="sea"/>
+      <polygon points="80,140 200,140 190,152 92,152" class="own"/><line x1="170" y1="140" x2="170" y2="104" class="mast"/>
+      <polygon points="430,142 520,142 512,152 438,152" class="tgt"/><line x1="500" y1="142" x2="500" y2="112" class="mast"/>
+      <rect x="600" y="110" width="34" height="40" class="frame"/><line x1="617" y1="110" x2="617" y2="70" class="mast"/>
+      <circle cx="330" cy="30" r="10" class="k1"/><line x1="312" y1="30" x2="348" y2="30" class="k1 stroke-only"/>
+      <line x1="170" y1="104" x2="500" y2="112" class="rml"/><line x1="500" y1="112" x2="617" y2="70" class="rml"/><line x1="170" y1="104" x2="330" y2="40" class="rml"/>
+      <text x="140" y="176" class="legend mid">Class A ship</text><text x="475" y="176" class="legend mid">ship</text><text x="617" y="176" class="legend mid">shore station</text><text x="352" y="34" class="legend">satellite AIS</text>
+      <text x="335" y="96" class="legend mid">VHF line of sight (~20–40 NM)</text>
+    </svg>
+  </section>
+
+  <section id="classes" class="card"><h2>Class A and Class B</h2>
+    <div class="scroll"><table class="tbl"><thead><tr><th></th><th>Class A</th><th>Class B</th></tr></thead><tbody>
+      <tr><td>Who</td><td>SOLAS ships: cargo, tankers, passenger ships</td><td>Fishing boats, workboats, yachts</td></tr>
+      <tr><td>Power</td><td>12.5 W</td><td>2 W (SOTDMA units up to 5 W)</td></tr>
+      <tr><td>Position messages</td><td>1, 2, 3</td><td>18 (and 19)</td></tr>
+      <tr><td>Static and voyage</td><td>5: name, IMO, call sign, dimensions, draught, destination, ETA</td><td>24: name, call sign, type, dimensions (no IMO, draught or ETA)</td></tr>
+      <tr><td>Navigational status, rate of turn</td><td>Yes</td><td>No</td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section id="rates" class="card"><h2>Reporting rates (ITU-R M.1371)</h2>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Condition</th><th class="num">Interval</th></tr></thead><tbody>
+      <tr><td>Class A at anchor or moored, not moving faster than 3 kn</td><td class="num">3 min</td></tr>
+      <tr><td>Class A 0–14 kn</td><td class="num">10 s</td></tr>
+      <tr><td>Class A 0–14 kn and changing course</td><td class="num">3⅓ s</td></tr>
+      <tr><td>Class A 14–23 kn</td><td class="num">6 s</td></tr>
+      <tr><td>Class A 14–23 kn and changing course</td><td class="num">2 s</td></tr>
+      <tr><td>Class A over 23 kn</td><td class="num">2 s</td></tr>
+      <tr><td>Class B (CS) at 2 kn or less</td><td class="num">3 min</td></tr>
+      <tr><td>Class B (CS) over 2 kn</td><td class="num">30 s</td></tr>
+      <tr><td>Static and voyage data (message 5 / 24)</td><td class="num">6 min</td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section id="messages" class="card"><h2>Messages AISPulse decodes</h2>
+    <div class="scroll"><table class="tbl"><thead><tr><th class="num">Type</th><th>Name</th></tr></thead><tbody>
+      {Object.entries(MESSAGE_NAMES).map(([k, v]) => <tr><td class="num">{k}</td><td>{v}</td></tr>)}
+    </tbody></table></div>
+    <p class="note">Try them in the <a href="/tools/decoder/">NMEA decoder</a>.</p>
+  </section>
+
+  <section id="status" class="card"><h2>Navigational status codes</h2>
+    <div class="cols">{Object.entries(NAV_STATUS).map(([k, v]) => <div class="kv"><b class="mono">{k}</b><span>{v}</span></div>)}</div>
+  </section>
+
+  <section id="types" class="card"><h2>Ship type codes</h2>
+    <p class="muted small">Two digits: the first gives the group, the second a hazard category (1 = X … 4 = OS for cargo and tankers). AISPulse colours ships by group:</p>
+    <div class="cats">{CATEGORIES.map((c) => <span><i style={`background:${c.colour}`}></i>{c.label}</span>)}</div>
+    <div class="cols">{types.map((t) => <div class="kv"><b class="mono">{t}</b><span>{shipTypeText(t)}</span></div>)}</div>
+  </section>
+
+  <section id="dims" class="card"><h2>Dimensions A, B, C, D</h2>
+    <p>Ships broadcast their size as four distances from the GPS antenna used for the AIS position: A to the bow, B to the stern, C to port, D to starboard. Length = A + B, beam = C + D. AISPulse draws every vessel to scale from these, and outlines ships at their true size when you zoom right in.</p>
+    <svg class="dg" viewBox="0 0 680 200" role="img" aria-label="Antenna reference distances A B C D">
+      <path d="M80 60 Q72 100 80 140 L520 150 Q590 140 620 100 Q590 60 520 50 Z" class="fluid" stroke="var(--ink-2)"/>
+      <circle cx="440" cy="80" r="7" class="k2"/>
+      <line x1="440" y1="30" x2="620" y2="30" class="dim"/><text x="530" y="24" class="mono mid">A — to bow</text>
+      <line x1="80" y1="30" x2="440" y2="30" class="dim"/><text x="260" y="24" class="mono mid">B — to stern</text>
+      <line x1="650" y1="50" x2="650" y2="80" class="dim"/><text x="656" y="70" class="mono">C</text>
+      <line x1="650" y1="80" x2="650" y2="150" class="dim"/><text x="656" y="120" class="mono">D</text>
+      <text x="440" y="104" class="legend mid">antenna</text><text x="300" y="186" class="legend mid">port side up · bow to the right</text>
+    </svg>
+  </section>
+
+  <section id="mmsi" class="card"><h2>MMSI — the radio identity</h2>
+    <p>A nine-digit Maritime Mobile Service Identity. For ships the first three digits are the Maritime Identification Digits (MID) of the flag: 419 India, 230 Finland, 257–259 Norway, 538 Marshall Islands. Coast stations start 00, groups 0, aids to navigation 99, SAR aircraft 111, and survival devices 970 (AIS-SART), 972 (MOB) and 974 (EPIRB). The IMO number is separate: seven digits, permanent for the hull, with a check digit. Check both with the <a href="/tools/mmsi/">MMSI & IMO tool</a>.</p>
+  </section>
+
+  <section id="sources" class="card"><h2>Where AISPulse's data comes from</h2>
+    <div class="scroll"><table class="tbl"><thead><tr><th>Region</th><th>Source</th><th>Licence</th><th>Notes</th></tr></thead><tbody>
+      <tr><td>Baltic (live)</td><td>Fintraffic Digitraffic marine API</td><td>CC BY 4.0</td><td class="wrap">Finnish coastal network; Class A positions and metadata; some messages filtered or modified by the provider. Refreshed every minute.</td></tr>
+      <tr><td>Norway (live)</td><td>Norwegian Coastal Administration (Kystverket) open AIS stream</td><td>NLOD 2.0</td><td class="wrap">Raw NMEA streamed through AISPulse's server and decoded in your browser. Some small fishing and leisure craft are excluded by the provider for privacy.</td></tr>
+      <tr><td>India (simulated)</td><td>AISPulse simulation</td><td>—</td><td class="wrap">There is no free, open, live AIS feed for Indian waters. Invented vessels move along offshore lanes between 12 major ports at 20× real time.</td></tr>
+      <tr><td>Photos and registry facts</td><td>Wikidata and Wikimedia Commons, matched by IMO number</td><td>Per image (credited)</td><td class="wrap">Shown only for real vessels with a valid IMO number that has a Wikidata entry.</td></tr>
+      <tr><td>Map</td><td>OpenStreetMap, CARTO basemaps; OpenSeaMap sea marks</td><td>ODbL / CC BY-SA</td><td class="wrap">Credited on the map.</td></tr>
+    </tbody></table></div>
+  </section>
+
+  <section id="limits" class="card"><h2>Limits — read before relying on AIS</h2>
+    <ul>
+      <li>AIS is broadcast by the ship itself: names, destinations, draught and status are typed in by the crew and are often stale.</li>
+      <li>Positions can be delayed, missing (no receiver in range, transponder off) or deliberately spoofed.</li>
+      <li>Coverage depends on shore stations: open sea far from the coast is only seen by satellite AIS, which these free feeds do not include.</li>
+      <li>AISPulse is for information and education — not for navigation or collision avoidance.</li>
+    </ul>
+  </section>
+</AppShell>
+
+<style>
+  .page-head { margin-bottom: 14px; } h1 { margin: 0; font-size: 26px; } .page-head p { margin: 4px 0 0; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-xl); padding: 16px 18px; margin-bottom: 16px; min-width: 0; }
+  h2 { margin: 0 0 10px; font-size: 16px; }
+  section { scroll-margin-top: 80px; } section p { max-width: 80ch; line-height: 1.6; }
+  .toc { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; }
+  .toc a { padding: 6px 12px; border-radius: 999px; background: var(--plate); font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+  .scroll { overflow-x: auto; }
+  .tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .tbl th { text-align: left; font: 600 10.5px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--faint); padding: 7px 10px; border-bottom: 1px solid var(--border); }
+  .tbl td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .tbl td.wrap { min-width: 260px; } .tbl .num { text-align: right; font-family: var(--font-mono); white-space: nowrap; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
+  .kv { display: flex; gap: 10px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--plate-2); font-size: 13px; }
+  .kv b { min-width: 24px; color: var(--action); }
+  .cats { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; font-size: 12.5px; }
+  .cats i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+  .note { font-size: 12.5px; color: var(--faint); } .muted { color: var(--muted); } .small { font-size: 12.5px; }
+  ul { margin: 0; padding-left: 20px; line-height: 1.7; }
+</style>

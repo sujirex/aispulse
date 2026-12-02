@@ -1,0 +1,185 @@
+---
+import '../styles/tokens.css';
+import { CATEGORIES } from '../lib/ais/codes';
+const site = 'https://aispulse.sujikumar.com/';
+const title = 'AISPulse — live vessel tracking and AIS tools';
+const description = 'Live AIS vessel map with real ships from the Baltic (Fintraffic) and Norway (Kystverket), a simulated Indian coast, vessel photos and details, to-scale drawings, tracks and navigation tools.';
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="author" content="Suji Kumar C" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href={site} />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <meta property="og:type" content="website" /><meta property="og:site_name" content="AISPulse" />
+  <meta property="og:title" content={title} /><meta property="og:description" content={description} />
+  <meta property="og:url" content={site} /><meta property="og:image" content={`${site}og-image.png`} />
+  <meta property="og:image:width" content="1200" /><meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#FBFBFD" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#07080D" media="(prefers-color-scheme: dark)" />
+  <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
+  <script is:inline src="/js/theme-init.js"></script>
+</head>
+<body class="app">
+  <div class="stripe" aria-hidden="true"></div>
+  <header class="bar">
+    <a class="brand" href="/"><img src="/favicon.svg" alt="" width="28" height="28" /><span>AISPulse</span></a>
+    <nav class="regions" aria-label="Region">
+      <button type="button" data-region="baltic" aria-pressed="true"><span class="dot live"></span>Baltic <small>live</small></button>
+      <button type="button" data-region="norway" aria-pressed="false"><span class="dot live"></span>Norway <small>live</small></button>
+      <button type="button" data-region="india" aria-pressed="false"><span class="dot sim"></span>India <small>simulated</small></button>
+    </nav>
+    <nav class="links" aria-label="Pages">
+      <a href="/fleet/">Fleet</a><a href="/tools/cpa/">Tools</a><a href="/guide/">Guide</a>
+    </nav>
+    <button class="icon-btn" type="button" aria-label="Toggle dark mode" data-theme-toggle>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10z"/></svg>
+    </button>
+  </header>
+
+  <main class="stage">
+    <aside class="side" data-side aria-label="Vessels">
+      <div class="status" data-status><span class="pulse"></span><span data-status-text>Starting…</span></div>
+      <div class="sim-note" data-sim-note hidden>Simulated traffic for demonstration — these are not real ships. There is no free open live AIS feed for Indian waters.</div>
+      <label class="find"><span class="sr-only">Find a vessel</span><input type="search" placeholder="Name, MMSI, IMO or call sign" data-q autocomplete="off" /></label>
+      <div class="kpis" data-kpis></div>
+      <div class="cats" data-cats>
+        {CATEGORIES.map((c) => <button type="button" class="cat" data-cat={c.key} aria-pressed="true"><span class="sw" style={`background:${c.colour}`}></span>{c.label}<b data-n={c.key}>0</b></button>)}
+      </div>
+      <label class="tog"><input type="checkbox" data-moving /> Moving only (over 0.5 kn)</label>
+      <ul class="list" data-list></ul>
+      <details class="raw" data-raw hidden><summary>Raw NMEA (Norway)</summary><pre data-raw-log></pre></details>
+    </aside>
+    <div class="map" id="map" aria-label="Map of vessels"></div>
+    <div class="maptools">
+      <button type="button" class="icon-btn" data-side-toggle aria-label="Show vessel list">☰</button>
+      <label class="chip-tog"><input type="checkbox" data-seamarks /> Sea marks</label>
+    </div>
+    <aside class="detail" data-detail hidden aria-label="Vessel details"></aside>
+    <div class="toasts" data-toasts aria-live="polite"></div>
+  </main>
+  <footer class="attr" data-attr></footer>
+
+  <script>
+    import '../scripts/map';
+  </script>
+</body>
+</html>
+
+<style is:global>
+  html, body { height: 100%; }
+  body.app { display: flex; flex-direction: column; overflow: hidden; }
+  .stripe { height: 3px; background: var(--aurora); flex: 0 0 3px; }
+  .bar { flex: 0 0 auto; display: flex; align-items: center; gap: 14px; padding: 9px 16px; background: var(--card); border-bottom: 1px solid var(--border); z-index: 1000; }
+  .brand { display: flex; align-items: center; gap: 9px; color: var(--ink); font-weight: 700; font-size: 16px; }
+  .brand img { border-radius: 8px; }
+  .regions { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--plate); }
+  .regions button { display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; padding: 6px 12px; border-radius: 9px; font-weight: 600; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+  .regions button small { font-weight: 500; color: var(--faint); font-size: 11px; }
+  .regions button[aria-pressed="true"] { background: var(--card); box-shadow: var(--shadow); color: var(--ink); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .dot.live { background: var(--pass); } .dot.sim { background: var(--warn); }
+  .links { margin-left: auto; display: flex; gap: 16px; font-size: 13.5px; font-weight: 600; }
+  .links a { color: var(--ink-2); } .links a:hover { color: var(--action); }
+  .icon-btn { flex: 0 0 36px; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card); color: var(--ink-2); cursor: pointer; }
+  .stage { position: relative; flex: 1 1 auto; display: flex; min-height: 0; }
+  .side { flex: 0 0 310px; display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--card); border-right: 1px solid var(--border); overflow: hidden; z-index: 500; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
+  .status.live .pulse { background: var(--pass); box-shadow: 0 0 0 0 var(--pass); animation: pulse 2s infinite; }
+  .status.error .pulse { background: var(--fail); } .status.loading .pulse { background: var(--warn); }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pass) 60%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
+  .sim-note { font-size: 12px; padding: 8px 10px; border-radius: var(--r-md); background: var(--warn-tint); color: var(--warn-ink); border: 1px solid var(--warn-line); }
+  .find input { width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--border-2); border-radius: var(--r-md); background: var(--plate-2); color: var(--ink); }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .kpis div { padding: 6px 8px; border-radius: var(--r-sm); background: var(--plate-2); display: flex; flex-direction: column; }
+  .kpis b { font: 600 16px var(--font-mono); } .kpis span { font-size: 10.5px; color: var(--faint); }
+  .cats { display: flex; flex-wrap: wrap; gap: 5px; }
+  .cat { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); font-size: 11.5px; color: var(--ink-2); cursor: pointer; }
+  .cat b { font: 600 10.5px var(--font-mono); color: var(--faint); }
+  .cat[aria-pressed="false"] { opacity: .45; }
+  .sw { width: 9px; height: 9px; border-radius: 3px; }
+  .tog { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--muted); }
+  .list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1 1 auto; border-top: 1px solid var(--border); }
+  .list li { display: flex; align-items: center; gap: 9px; padding: 7px 6px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 12.5px; }
+  .list li:hover, .list li.sel { background: var(--action-tint); }
+  .list li span.nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .list li small { font: 11px var(--font-mono); color: var(--faint); }
+  .raw pre { max-height: 140px; overflow: auto; font: 10.5px/1.4 var(--font-mono); color: var(--faint); margin: 6px 0 0; white-space: pre-wrap; word-break: break-all; }
+  .raw summary { font-size: 12px; color: var(--muted); cursor: pointer; }
+  .map { flex: 1 1 auto; min-width: 0; background: var(--plate); }
+  .maptools { position: absolute; left: 322px; top: 10px; z-index: 600; display: flex; gap: 8px; }
+  .maptools [data-side-toggle] { display: none; }
+  .chip-tog { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border-radius: var(--r-md); background: var(--card); border: 1px solid var(--border); font-size: 12.5px; font-weight: 600; color: var(--ink-2); box-shadow: var(--shadow); }
+  .detail { position: absolute; right: 12px; top: 12px; bottom: 12px; width: 400px; max-width: calc(100% - 24px); overflow-y: auto; z-index: 700; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-xl); box-shadow: var(--shadow); }
+  .toasts { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 800; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+  .toast { padding: 8px 14px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 12.5px; box-shadow: var(--shadow); animation: tin .3s var(--ease); }
+  @keyframes tin { from { opacity: 0; transform: translateY(6px); } }
+  .attr { flex: 0 0 auto; padding: 4px 12px; font-size: 10.5px; color: var(--faint); background: var(--card); border-top: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .attr a { color: var(--muted); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  [hidden] { display: none !important; }
+  /* Leaflet theming */
+  .leaflet-container { font-family: var(--font-sans); background: var(--plate); }
+  .leaflet-control-attribution { display: none; }
+  .leaflet-bar a { background: var(--card); color: var(--ink); border-color: var(--border); }
+  .ship-tip { font: 600 12px var(--font-sans); padding: 4px 8px; }
+  /* vessel detail */
+  .vd-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px 10px; background: var(--card); border-bottom: 1px solid var(--border); }
+  .vd-head h2 { margin: 0; font-size: 18px; letter-spacing: -.01em; }
+  .vd-head p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .vd-head .x { margin-left: auto; }
+  .vd-body { padding: 12px 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+  .vd-photo { margin: 0; border-radius: var(--r-lg); overflow: hidden; background: var(--plate); }
+  .vd-photo img { display: block; width: 100%; height: auto; }
+  .vd-photo figcaption { padding: 6px 10px; font-size: 10.5px; color: var(--faint); }
+  .vd-photo figcaption a { color: var(--muted); }
+  .vd-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+  .vd-badges span { font: 600 11px var(--font-mono); padding: 3px 8px; border-radius: 999px; background: var(--plate); color: var(--ink-2); }
+  .vd-badges span.sim { background: var(--warn-tint); color: var(--warn-ink); }
+  .vd-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .vd-grid div { padding: 7px 9px; border-radius: var(--r-sm); background: var(--plate-2); min-width: 0; }
+  .vd-grid span { display: block; font-size: 10.5px; color: var(--faint); }
+  .vd-grid b { font: 600 13px var(--font-mono); overflow-wrap: anywhere; }
+  .vd-sec { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin: 2px 0 -6px; }
+  .vd-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .vd-actions button, .vd-actions a { height: 32px; padding: 0 11px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card); font-size: 12px; font-weight: 600; color: var(--ink-2); cursor: pointer; display: inline-flex; align-items: center; }
+  .vd-actions button:hover, .vd-actions a:hover { border-color: var(--action-line); color: var(--action); }
+  .vd-note { font-size: 11.5px; color: var(--faint); margin: 0; }
+  .vd { display: block; width: 100%; height: auto; }
+  .vd .vd-hull { fill: color-mix(in srgb, var(--vc) 22%, var(--card)); stroke: var(--vc); stroke-width: 1.4; }
+  .vd .vd-sup { fill: var(--plate); stroke: var(--ink-2); stroke-width: 1; }
+  .vd .vd-mast { stroke: var(--ink-2); stroke-width: 1.5; }
+  .vd .vd-cl { stroke: var(--faint); stroke-dasharray: 8 3 2 3; }
+  .vd .vd-ant { fill: var(--fail); stroke: var(--card); stroke-width: 1.5; }
+  .vd .vd-dim { stroke: var(--ink-2); stroke-width: .9; }
+  .vd .vd-ah { fill: var(--ink-2); }
+  .vd .vd-wl { stroke: var(--g1); stroke-width: 1.4; stroke-dasharray: 6 3; }
+  .vd .vd-sb { fill: var(--ink-2); }
+  .vd text { fill: var(--ink); font-size: 11px; font-family: var(--font-mono); }
+  .vd text.mid { text-anchor: middle; }
+  .vd .vd-cap { fill: var(--faint); font-family: var(--font-sans); font-size: 10.5px; }
+  .vd .cap { fill: var(--faint); font-family: var(--font-sans); }
+  .spark { display: block; width: 100%; height: 56px; }
+  .spark path { fill: none; stroke: var(--action); stroke-width: 1.6; }
+  .spark .area { fill: var(--action-tint); stroke: none; }
+  @media (max-width: 900px) {
+    .links { display: none; }
+    .regions button small { display: none; }
+    .side { position: absolute; left: 0; top: 0; bottom: 0; width: min(88vw, 320px); transform: translateX(-102%); transition: transform .25s var(--ease); box-shadow: var(--shadow); z-index: 750; }
+    body.side-open .maptools { left: min(88vw, 320px); margin-left: 8px; }
+    body.side-open .side { transform: none; }
+    .maptools { left: 10px; }
+    .maptools [data-side-toggle] { display: inline-flex; }
+    .detail { left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 62%; }
+    .bar { gap: 8px; padding: 8px 10px; }
+    .brand span { display: none; }
+  }
+</style>

@@ -1,0 +1,21 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import CalculatorPage from '../../components/CalculatorPage.astro';
+import { toolSpecs } from '../../calculators';
+import type { CalculatorSpec } from '../../calculators/types';
+
+export function getStaticPaths() {
+  return toolSpecs.map((spec) => ({ params: { calc: spec.slug ?? spec.key }, props: { spec } }));
+}
+const { spec } = Astro.props as { spec: CalculatorSpec };
+---
+<AppShell title={spec.title} description={spec.description} pageKey={spec.key} crumb="Tools">
+  <CalculatorPage spec={spec} />
+</AppShell>
+
+<script>
+  import { mount } from '../../scripts/calculator';
+  import { loaders } from '../../calculators/loaders';
+  const key = document.querySelector<HTMLElement>('[data-calc]')?.dataset.calc;
+  if (key && loaders[key]) loaders[key]().then(mount);
+</script>

@@ -1,0 +1,217 @@
+---
+import type { CalculatorSpec, Values, Result, InputSpec } from '../calculators/types';
+
+interface Props { spec: CalculatorSpec }
+const { spec } = Astro.props;
+
+// Render the default result at build time: the page is complete before any JS runs.
+const defaults: Values = Object.fromEntries(spec.inputs.map((i) => [i.id, i.default]));
+const first = spec.compute(defaults);
+const r: Result | null = 'error' in first ? null : first;
+const err = 'error' in first ? first.error : '';
+const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+const pct = r?.meter ? Math.round(r.meter.ratio * 100) : 0;
+const hasSide = spec.hasSide ?? !!r?.side;
+const hasMeter = spec.hasMeter ?? !!r?.meter;
+const badge = (st?: string) => (st === 'pass' ? 'PASS' : st === 'warn' ? 'CHECK' : st === 'fail' ? 'FAIL' : st === 'info' ? 'RESULT' : 'INPUT');
+const svgMarkup = spec.diagram ? spec.diagram(defaults, r) : '';
+const shown = (i: InputSpec) => !i.showIf || i.showIf.in.includes(String(defaults[i.showIf.id]));
+const cond = (i: InputSpec) => (i.showIf ? { 'data-show-id': i.showIf.id, 'data-show-in': i.showIf.in.join('|'), hidden: !shown(i) } : {});
+---
+<div class="page-head">
+  <div>
+    <h1>{spec.title}</h1>
+    <p>{spec.summary}</p>
+  </div>
+  <div class="actions">
+    <button type="button" class="btn" data-action="copy-link">Copy link</button>
+    <button type="button" class="btn" data-action="print">Print / PDF</button>
+  </div>
+</div>
+
+<div class="calc" data-calc={spec.key}>
+  <section class="card inputs" aria-labelledby="in-title">
+    <div class="card-head"><h2 id="in-title">Inputs</h2><span>Results update as you type</span></div>
+    <figure class="diagram">
+      {spec.diagram ? <div data-diagram set:html={svgMarkup} /> : <slot name="diagram" />}
+      <button type="button" class="zoom-btn" data-zoom aria-pressed="false">Enlarge diagram</button>
+    </figure>
+    <div class="fields">
+      {spec.inputs.map((i) => {
+        const chip = i.callout ? <span class={`callout c${i.callout}`} aria-hidden="true">{i.callout}</span> : null;
+        if (i.kind === 'number') return (
+          <label class="field" {...cond(i)}>
+            <span class="label">{chip}{i.label}</span>
+            <span class="input-unit">
+              <input id={`in-${i.id}`} name={i.id} type="number" inputmode="decimal" value={i.default ?? ''} min={i.min} max={i.max} step={i.step ?? 'any'} placeholder={i.placeholder} />
+              <span class="unit">{i.unit}</span>
+            </span>
+            {i.link && <a class="hint-link" href={i.link.href}>{i.link.label} →</a>}
+            {i.hint && <span class="hint">{i.hint}</span>}
+          </label>
+        );
+        if (i.kind === 'chips') return (
+          <fieldset class="field wide" {...cond(i)}>
+            <legend class="label">{chip}{i.label}</legend>
+            <div class="chips">
+              {i.options.map((o) => (
+                <label class="chip"><input type="radio" name={i.id} value={o.value} checked={o.value === i.default} />
+                  <span><strong>{o.label}</strong>{o.sub && <small>{o.sub}</small>}</span></label>
+              ))}
+            </div>
+          </fieldset>
+        );
+        if (i.kind === 'select') return (
+          <label class="field" {...cond(i)}>
+            <span class="label">{chip}{i.label}</span>
+            <select id={`in-${i.id}`} name={i.id}>
+              {i.options.map((o) => <option value={o.value} selected={o.value === i.default} data-sub={o.sub}>{o.label}</option>)}
+            </select>
+            <span class="hint" data-sub-for={i.id}>{i.options.find((o) => o.value === i.default)?.sub}</span>
+          </label>
+        );
+        return (
+          <label class="field check" {...cond(i)}>
+            <input id={`in-${i.id}`} name={i.id} type="checkbox" checked={i.default} />
+            <span class="label">{chip}{i.label}</span>
+          </label>
+        );
+      })}
+    </div>
+  </section>
+
+  <section class="results" aria-label="Results" aria-live="polite">
+    <div class={`card verdict ${r ? r.status : 'fail'}`} data-r="card">
+      <div class="verdict-top">
+        <div>
+          <span class="badge" data-r="badge">{badge(r?.status)}</span>
+          <div class="verdict-title" data-r="verdict">{r ? r.verdict : err}</div>
+          <div class:list={['hero', { long: (r?.hero.value.length ?? 0) > 14 }]} data-r="hero"><span class="mono" data-r="hero-value">{r?.hero.value ?? '—'}</span> <span class="hero-unit" data-r="hero-unit">{r?.hero.unit}</span></div>
+          <div class="muted" data-r="detail">{r?.detail}</div>
+        </div>
+        {hasSide && <div class="side">
+          <div class="muted small" data-r="side-label">{r?.side?.label}</div>
+          <div class="side-value mono" data-r="side-value">{r?.side?.value ?? '—'}</div>
+          <div class="muted small" data-r="side-sub">{r?.side?.sub}</div>
+        </div>}
+      </div>
+      {hasMeter && <div class="meter">
+        <div class="meter-row"><span data-r="meter-label">{r?.meter?.label}</span><strong class="mono" data-r="meter-pct">{r?.meter ? `${pct} %` : '—'}</strong></div>
+        <div class="meter-track" style={`--warn-at:${(r?.meter?.warnAt ?? 0.8) * 100}%`}>
+          <div class="meter-fill" data-r="meter-fill" style={`width:${Math.min(pct, 100)}%`}></div>
+        </div>
+        <div class="meter-row small muted mono"><span>0</span><span data-r="meter-text">{r?.meter?.text}</span><span>100 %</span></div>
+      </div>}
+    </div>
+
+    <div class="card">
+      <h2>Key values</h2>
+      <div class="values">
+        {range(spec.valueCount).map((k) => {
+          const x = r?.values[k];
+          const head = x?.group && x.group !== r?.values[k - 1]?.group ? x.group : '';
+          return (<>
+            <h3 class="vgroup-title" data-g-head={k} hidden={!head}>{head}</h3>
+            <div class="value" data-v-cell={k} hidden={!x}><div class="small muted" data-v-label={k}>{x?.label}</div>
+              <div class="mono big"><span data-v-value={k}>{x?.value ?? '—'}</span> <span class="small muted" data-v-unit={k}>{x?.unit}</span></div></div>
+          </>);
+        })}
+      </div>
+    </div>
+
+    <details class="card steps" open>
+      <summary><h2>How it was calculated</h2></summary>
+      <ol>
+        {range(spec.stepCount).map((k) => (
+          <li data-s-row={k} hidden={!r?.steps[k]}><span class="n mono">{k + 1}</span><span class="mono" data-s-expr={k}>{r?.steps[k]?.expr}</span><strong class="mono" data-s-result={k}>{r?.steps[k]?.result}</strong></li>
+        ))}
+      </ol>
+      {spec.note && <p class="note">{spec.note}</p>}
+    </details>
+
+    <p class="print-src" data-print-src>Calculated with AISPulse · aispulse.sujikumar.com</p>
+    {spec.next && <div class="next">{spec.next.map((n) => <a class="card next-link" href={n.href}>{n.label} →</a>)}</div>}
+  </section>
+</div>
+<slot name="after" />
+
+<style>
+  .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 18px; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -.02em; }
+  .page-head p { margin: 4px 0 0; color: var(--muted); }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { height: 38px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card); font-weight: 600; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+  .btn:hover { border-color: var(--action-line); color: var(--action); }
+  .calc { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-xl); padding: 16px 18px; }
+  .card h2 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+  .inputs { padding: 0; overflow: hidden; }
+  .card-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+  .card-head h2 { margin: 0; }
+  .card-head span { font-size: 12px; color: var(--faint); }
+  .diagram { margin: 0; padding: 12px 18px; background: var(--plate-2); border-bottom: 1px solid var(--border); }
+  .fields { padding: 16px 18px 18px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; border: 0; padding: 0; margin: 0; }
+  .field.wide { grid-column: 1 / -1; }
+  .label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); padding: 0; }
+  .callout { flex: 0 0 18px; width: 18px; height: 18px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 700; color: #fff; }
+  .c1 { background: var(--callout-1); } .c2 { background: var(--callout-2); } .c3 { background: var(--callout-3); color: var(--bg); } .c4 { background: var(--callout-4); } .c5 { background: var(--callout-5); } .c6 { background: var(--callout-6); }
+  .input-unit { display: flex; border: 1px solid var(--border-2); border-radius: var(--r-md); overflow: hidden; background: var(--card); }
+  .input-unit:focus-within { border-color: var(--action); box-shadow: 0 0 0 3px var(--action-tint); }
+  .input-unit input { flex: 1; min-width: 0; height: 44px; border: 0; padding: 0 12px; background: transparent; font-family: var(--font-mono); font-size: 15px; outline: none; }
+  .unit { display: flex; align-items: center; padding: 0 12px; background: var(--plate); color: var(--muted); font-size: 12.5px; }
+  select { height: 44px; padding: 0 10px; border: 1px solid var(--border-2); border-radius: var(--r-md); background: var(--card); font-size: 13.5px; }
+  .hint, .hint-link { font-size: 11.5px; font-weight: 500; color: var(--faint); }
+  .hint-link { color: var(--action); }
+  .field.check { flex-direction: row; align-items: center; gap: 10px; align-self: end; min-height: 44px; }
+  .field.check input { width: 18px; height: 18px; accent-color: var(--action); }
+  .chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; }
+  .chip { position: relative; }
+  .chip input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+  .chip span { display: flex; flex-direction: column; padding: 9px 10px; border: 1px solid var(--border-2); border-radius: var(--r-md); font-size: 12.5px; }
+  .chip small { color: var(--faint); font-size: 11px; }
+  .chip input:checked + span { border: 1.5px solid var(--action); background: var(--action-tint); color: var(--action); }
+  .chip input:focus-visible + span { outline: 2px solid var(--action); outline-offset: 2px; }
+  .results { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .verdict { box-shadow: inset 4px 0 0 var(--tone); border-color: var(--tone-line); }
+  .verdict.pass { --tone: var(--pass); --tone-line: var(--pass-line); --tone-tint: var(--pass-tint); --tone-ink: var(--pass-ink); }
+  .verdict.warn { --tone: var(--warn); --tone-line: var(--warn-line); --tone-tint: var(--warn-tint); --tone-ink: var(--warn-ink); }
+  .verdict.info { --tone: var(--action); --tone-line: var(--action-line); --tone-tint: var(--action-tint); --tone-ink: var(--action); }
+  .verdict.fail { --tone: var(--fail); --tone-line: var(--fail-line); --tone-tint: var(--fail-tint); --tone-ink: var(--fail-ink); }
+  .verdict-top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--tone-tint); color: var(--tone-ink); font-size: 12px; font-weight: 700; letter-spacing: .04em; }
+  .verdict-title { margin-top: 8px; font-weight: 600; }
+  .hero { font-size: 38px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
+  .hero-unit { font-size: 17px; color: var(--faint); }
+  .hero.long { font-size: 24px; line-height: 1.25; }
+  .zoom-btn { display: none; margin: 8px 0 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card); color: var(--ink-2); font-size: 12px; font-weight: 600; cursor: pointer; }
+  @media (max-width: 700px) {
+    .zoom-btn { display: inline-block; }
+    .diagram.zoomed { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .diagram.zoomed :global(svg) { min-width: 680px; max-height: none; }
+  }
+  .side { text-align: right; }
+  .side-value { font-size: 28px; font-weight: 600; color: var(--tone); }
+  .muted { color: var(--muted); } .small { font-size: 12px; } .big { font-size: 18px; font-weight: 600; }
+  .meter { margin-top: 16px; }
+  .meter-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .meter-track { position: relative; margin: 6px 0 4px; height: 10px; border-radius: 6px; background: linear-gradient(90deg, var(--pass-tint) 0 var(--warn-at), var(--warn-tint) var(--warn-at) 100%); overflow: hidden; }
+  .meter-fill { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: var(--tone); transition: width .25s var(--ease); }
+  .values { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
+  .vgroup-title { grid-column: 1 / -1; margin: 6px 0 0; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  .value { padding: 10px 12px; border-radius: var(--r-lg); background: var(--plate-2); }
+  .steps summary { list-style: none; cursor: pointer; }
+  .steps summary::-webkit-details-marker { display: none; }
+  .steps summary h2 { display: inline; }
+  [hidden] { display: none !important; }
+  .steps ol { margin: 12px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .steps li { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: baseline; }
+  .steps .n { color: var(--faint); }
+  .note { margin: 12px 0 0; font-size: 12px; color: var(--faint); line-height: 1.55; }
+  .next { display: flex; flex-wrap: wrap; gap: 10px; }
+  .next-link { flex: 1 1 200px; font-size: 13px; font-weight: 600; color: var(--ink); }
+  .next-link:hover { border-color: var(--action-line); color: var(--action); }
+  @media (max-width: 560px) { .fields { grid-template-columns: 1fr; } .hero { font-size: 32px; } }
+    .print-src { display: none; margin-top: 10px; font-size: 11px; color: var(--faint); word-break: break-all; }
+  @media print { .actions, .next { display: none; } .calc { grid-template-columns: 1fr; } .print-src { display: block; } }
+</style>

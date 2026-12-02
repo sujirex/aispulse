@@ -1,0 +1,16 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+---
+<AppShell title="Page not found" description="This page does not exist on AISPulse." pageKey="not-found">
+  <div class="nf">
+    <h1>Page not found</h1>
+    <p>AISPulse moved to a new site. Open the live map, or pick a tool from the menu.</p>
+    <a class="btn" href="/">Live map</a>
+  </div>
+</AppShell>
+<style>
+  .nf { max-width: 520px; margin: 60px auto; text-align: center; }
+  h1 { font-size: 28px; margin: 0 0 8px; }
+  p { color: var(--muted); }
+  .btn { display: inline-flex; margin-top: 12px; height: 40px; align-items: center; padding: 0 16px; border-radius: var(--r-md); background: var(--action); color: var(--on-action); font-weight: 600; }
+</style>

@@ -1,188 +1,47 @@
-# AISPulse
+# AISPulse — live AIS vessel map and navigation tools (v2)
 
-Real-time AIS vessel tracking dashboard for Indian coastal waters — built with Go and Leaflet.js.
+Static Astro site with one Pages Function, for Cloudflare Pages, served at **aispulse.sujikumar.com**. Replaces the Go app that ran on Render (v1).
 
-![Go](https://img.shields.io/badge/Go-1.21-00ADD8?style=flat&logo=go&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-0DC8C8?style=flat)
-![Live](https://img.shields.io/badge/Demo-Render-46E3B7?style=flat&logo=render&logoColor=white)
+## What it does
 
----
+- **Live map (`/`)**: three regions.
+  - **Baltic (live)**: Fintraffic Digitraffic AIS REST API (`meri.digitraffic.fi`), polled every 60 s from the browser. Licence CC BY 4.0.
+  - **Norway (live)**: Norwegian Coastal Administration (Kystverket) open AIS stream, read through `functions/api/norway.ts` (a 25 s TCP window via `cloudflare:sockets`); NMEA is decoded in the browser. Licence NLOD.
+  - **India (simulated)**: 24 demonstration ships routed between 12 ports on a sea-lane graph, running at 20× real time. These are not real ships; every vessel is labelled as simulated and gets no photo or registry lookup.
+- **Vessel panel**: identity, MID flag, ship type, nav status, dimensions, draught, ETA, speed sparkline, track, follow, CSV/KML export, link to CPA.
+  - Photo and facts from Wikidata (matched by IMO, property P458) and Wikimedia Commons, with author and licence shown.
+  - To-scale plan and profile drawing generated from the AIS A/B/C/D dimensions.
+- **Fleet table (`/fleet/`)**: sortable, filterable, CSV export.
+- **Tools (`/tools/`)**: CPA/TCPA with relative-motion plot, distance and ETA (great circle vs rhumb line), AIS radio range, MMSI and IMO check, NMEA decoder (types 1–5, 18, 19, 21, 24 with a bit-layout view).
+- **Guide (`/guide/`)**: Class A and B, reporting rates, message types, nav status, ship-type codes, dimensions, MMSI, data sources, limits.
 
-## Features
-
-- **Live vessel map** — Leaflet.js with CartoDB dark/light tiles; vessel markers rotate to heading and are coloured by ship type
-- **WebSocket feed** — real-time position updates pushed to all connected clients
-- **Vessel type filter** — filter map and sidebar by Cargo, Tanker, Tug, Fishing, Passenger, Pilot, SAR
-- **Port boundary alerts** — monitors 12 major Indian ports; toast notifications fire when a vessel enters or leaves a zone
-- **Speed history chart** — inline SVG sparkline of the last 40 SOG readings per vessel
-- **Export track** — download any vessel's breadcrumb trail as CSV or KML (Google Earth)
-- **Fleet stats** — live counts of total, underway, anchored and moored vessels
-- **NMEA log** — scrolling feed of raw AIS sentences as they arrive
-- **Dark / light mode** — persisted in localStorage
-- **Built-in simulator** — 20 named Indian coastal vessels wander the coast when no live feed is connected
-
----
-
-## Screenshots
-
-> Dark mode · vessel detail panel · port zone circles
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Backend | Go 1.21, `gorilla/websocket` |
-| AIS decoding | Custom 6-bit ASCII decoder (types 1/2/3, 5, 18, 24) |
-| Frontend | Vanilla JS, Leaflet.js, CSS custom properties |
-| Fonts | Roboto + Roboto Mono (Google Fonts) |
-| Deployment | Docker, Render (free tier) |
-
-The entire web frontend is embedded in the Go binary via `//go:embed` — no separate file server needed.
-
----
-
-## Quick Start
-
-### Prerequisites
-
-- Go 1.21+
-
-### Run locally
+## Develop
 
 ```bash
-git clone https://github.com/sujirex/aispulse.git
-cd aispulse
-go mod tidy
-go run .
+npm ci
+npm run dev        # http://localhost:4321 (the Norway function needs `npx wrangler pages dev dist`)
+npm test           # decoder, codes, navigation, simulation and calculator tests
+npm run build      # astro check + build + dist/_headers (CSP) + sitemap
 ```
 
-Open [http://localhost:8080](http://localhost:8080)
+## Cloudflare Pages
 
-The built-in simulator starts automatically with 20 vessels.
+- Root directory: (empty, repo root)
+- Build command: `npm run build`
+- Output directory: `dist`
+- Environment variable: `NODE_VERSION=22`
+- Functions are picked up from `functions/` automatically.
+- Custom domain: `aispulse.sujikumar.com`
 
-### Command-line flags
+## Layout
 
-| Flag | Default | Description |
-|---|---|---|
-| `-addr` | `:8080` | HTTP listen address |
-| `-sim` | `true` | Enable vessel simulator |
-| `-feed` | _(empty)_ | Live AIS TCP feed (e.g. `data.aishub.net:5631`) |
+- `src/lib/ais/`: NMEA decoder, code tables, MID table, vessel model.
+- `src/lib/feeds.ts`, `src/lib/sim.ts`: data feeds and the India simulation.
+- `src/lib/wiki.ts`, `src/lib/drawing.ts`: photo and facts lookup, vessel drawing.
+- `src/lib/nav.ts`: great circle, rhumb line, CPA, radio horizon.
+- `src/calculators/`: one spec per tool page.
+- `scripts/headers.mjs`: writes `_headers` (CSP with script hashes) and the sitemap after the build.
 
-### Connect a live AIS feed
+## Limits
 
-```bash
-go run . -sim=false -feed data.aishub.net:5631
-```
-
-Register at [aishub.net](https://www.aishub.net) (free, non-commercial) to get access to the global AIS network.
-
-### Build a single binary
-
-```bash
-go build -o aispulse .
-./aispulse -addr :8080
-```
-
----
-
-## Live Data Sources
-
-AISPulse connects to any NMEA-over-TCP source:
-
-- **[AISHub](https://www.aishub.net)** — free community network, register for TCP access
-- **RTL-SDR + AIS-catcher** — own VHF receiver for local coverage (~20–40 NM)
-- **MarineTraffic / VesselFinder** — commercial APIs (requires adapter)
-- **Indian VTMS feeds** — port authority feeds via DGLL (authorised access)
-
----
-
-## Monitored Port Zones
-
-Kandla · Bhavnagar · Dahej · Hazira · Mumbai/JNPT · Mormugao · Kochi · Chennai · Visakhapatnam · Paradip · Haldia · Port Blair
-
----
-
-## Deployment
-
-### Docker
-
-```bash
-docker build -t aispulse .
-docker run -p 8080:8080 aispulse
-```
-
-### Render (free)
-
-1. Fork or push this repo to GitHub
-2. New Web Service → connect repo → Runtime: **Docker** → Instance: **Free**
-3. Deploy — live in ~5 minutes at `https://your-app.onrender.com`
-
-> **Note:** Render's free tier sleeps after 15 minutes of inactivity. Suitable for demos. For always-on hosting use Oracle Cloud Always Free + Cloudflare Tunnel.
-
----
-
-## Project Structure
-
-```
-aispulse/
-├── main.go              # Entry point, flags, goroutines
-├── go.mod
-├── Dockerfile
-├── ais/
-│   ├── decoder.go       # NMEA 6-bit AIS decoder (types 1/2/3/5/18/24)
-│   ├── simulator.go     # Built-in vessel simulator (Indian coastal waters)
-│   └── feeder.go        # TCP AIS feed connector
-├── store/
-│   └── store.go         # Thread-safe in-memory vessel registry + track history
-└── server/
-    ├── server.go        # HTTP server, routes, embedded static files
-    ├── hub.go           # WebSocket hub (broadcast to all clients)
-    ├── rest.go          # REST API (/api/vessels, /api/stats)
-    └── web/
-        ├── index.html   # Full dashboard SPA
-        └── guide.html   # User guide
-```
-
----
-
-## API
-
-| Endpoint | Method | Description |
-|---|---|---|
-| `/api/vessels` | GET | All vessels (no track) |
-| `/api/vessels/{mmsi}` | GET | Single vessel with full track |
-| `/api/stats` | GET | Fleet statistics |
-| `/ws` | WS | Real-time vessel update stream |
-
-### WebSocket message format
-
-```json
-{
-  "type": "vessel_update",
-  "vessel": {
-    "mmsi": 419000001,
-    "name": "MUMBAI STAR",
-    "lat": 18.94,
-    "lon": 72.88,
-    "sog": 12.4,
-    "cog": 245.0,
-    "shipTypeStr": "Cargo",
-    "navStatusStr": "Under way using engine"
-  },
-  "raw": "!AIVDM,1,1,,B,15M2TR..."
-}
-```
-
----
-
-## Built by
-
-**Suji Kumar C** · [sujikumar.com](https://sujikumar.com)
-
----
-
-## License
-
-MIT
+AIS is self-reported: names, types, dimensions and destinations are entered by crews and are sometimes wrong. Coverage depends on shore receivers. Not for navigation.

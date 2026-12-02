@@ -1,0 +1,143 @@
+/* AISPulse design tokens — Aurora brand (same palette and fonts as sujikumar.com).
+   Light is the base; dark via [data-theme="dark"]. Components use these names only. */
+@font-face { font-family: 'Geist'; src: url('/fonts/geist.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Geist Mono'; src: url('/fonts/geist-mono.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --font-sans: 'Geist', system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+
+  --ink: #0A0B12; --ink-2: #2A2E3A; --muted: #4B5263; --faint: #6B7280;
+  --bg: #FBFBFD; --card: #FFFFFF; --plate: #F3F4F8; --plate-2: #F6F7FA;
+  --border: #E5E7EF; --border-2: #D6D9E3;
+
+  --action: #6D28D9; --action-hover: #5B21B6; --action-tint: #F3EEFF; --action-line: #DDD6FE; --on-action: #FFFFFF;
+  --g1: #0891B2; --g2: #2563EB; --g3: #7C3AED; --g4: #DB2777;
+  --aurora: linear-gradient(90deg, var(--g1), var(--g2) 30%, var(--g3) 60%, var(--g4) 85%);
+
+  --pass: #15803D; --pass-tint: #DCFCE7; --pass-line: #BBF7D0; --pass-ink: #166534;
+  --warn: #B45309; --warn-tint: #FEF3C7; --warn-line: #FDE68A; --warn-ink: #92400E;
+  --fail: #B91C1C; --fail-tint: #FEE2E2; --fail-line: #FECACA; --fail-ink: #991B1B;
+  --callout-1: #6D28D9; --callout-2: #B91C1C; --callout-3: #0A0B12; --callout-4: #D97706; --callout-5: #0891B2; --callout-6: #DB2777;
+
+  --r-sm: 8px; --r-md: 10px; --r-lg: 14px; --r-xl: 16px;
+  --shadow: 0 1px 2px rgba(10,11,18,.04), 0 12px 32px -16px rgba(10,11,18,.16);
+  --ease: cubic-bezier(.2,.8,.2,1);
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #F1F3F9; --ink-2: #D5D9E5; --muted: #A1A8BA; --faint: #8189A0;
+  --bg: #07080D; --card: #0F1118; --plate: #0B0D13; --plate-2: #12141C;
+  --border: rgba(255,255,255,.09); --border-2: rgba(255,255,255,.16);
+  --action: #A78BFA; --action-hover: #C4B5FD; --action-tint: rgba(167,139,250,.12); --action-line: rgba(167,139,250,.35); --on-action: #07080D;
+  --g1: #22D3EE; --g2: #60A5FA; --g3: #A78BFA; --g4: #F472B6;
+  --pass: #4ADE80; --pass-tint: rgba(74,222,128,.12); --pass-line: rgba(74,222,128,.35); --pass-ink: #86EFAC;
+  --warn: #FBBF24; --warn-tint: rgba(251,191,36,.12); --warn-line: rgba(251,191,36,.35); --warn-ink: #FCD34D;
+  --fail: #F87171; --fail-tint: rgba(248,113,113,.12); --fail-line: rgba(248,113,113,.35); --fail-ink: #FCA5A5;
+  --callout-1: #A78BFA; --callout-2: #F87171; --callout-3: #E5E7EF; --callout-4: #FBBF24; --callout-5: #22D3EE; --callout-6: #F472B6;
+  --shadow: 0 1px 2px rgba(0,0,0,.5), 0 16px 40px -20px rgba(0,0,0,.8);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+a { color: var(--action); text-decoration: none; }
+a:hover { color: var(--action-hover); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; border-radius: 8px; }
+.mono { font-family: var(--font-mono); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+
+/* ---- Calculator diagrams (SVG built by src/lib/svg.ts; global because the markup is injected) ---- */
+.dg { display: block; width: 100%; height: auto; max-height: 340px; font-family: var(--font-sans); }
+.dg .body { fill: var(--plate); stroke: var(--ink-2); stroke-width: 1.2; }
+.dg .body2 { fill: var(--action-tint); stroke: var(--action); stroke-width: 1.2; }
+.dg .hole { fill: var(--plate-2); stroke: var(--ink-2); stroke-width: 1.2; }
+.dg .soft { fill: none; stroke: var(--faint); stroke-width: 1; stroke-dasharray: 4 3; }
+.dg .pitch { fill: none; stroke: var(--action); stroke-width: 1.2; stroke-dasharray: 7 3 2 3; }
+.dg .axis { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 10 3 2 3; fill: none; }
+.dg .line { stroke: var(--ink-2); stroke-width: 1.4; fill: none; }
+.dg .dim { stroke: var(--ink); stroke-width: 1; fill: none; }
+.dg .arrowhead { fill: var(--ink); }
+.dg .hatch { fill: var(--border-2); }
+.dg text { fill: var(--ink); font-size: 12px; }
+.dg text.mono { font-family: var(--font-mono); font-size: 11.5px; }
+.dg text.cap { fill: var(--faint); font-size: 11px; }
+.dg text.mid { text-anchor: middle; }
+.dg text.end { text-anchor: end; }
+.dg .k1 { stroke: var(--callout-1); fill: var(--callout-1); } .dg .k2 { stroke: var(--callout-2); fill: var(--callout-2); }
+.dg .k3 { stroke: var(--callout-3); fill: var(--callout-3); } .dg .k4 { stroke: var(--callout-4); fill: var(--callout-4); }
+.dg .k5 { stroke: var(--callout-5); fill: var(--callout-5); } .dg .k6 { stroke: var(--callout-6); fill: var(--callout-6); }
+.dg .dash { stroke-dasharray: 2 3; }
+.dg .stroke-only { fill: none !important; stroke-width: 2.2; }
+.dg .tag text { fill: #fff; font-size: 11px; font-weight: 700; text-anchor: middle; }
+.dg .tag.t3 text { fill: var(--bg); }
+.dg .legend { fill: var(--faint); font-size: 10.5px; }
+.dg .small { font-size: 10.5px; }
+/* diagram parts */
+.dg .fluid { fill: color-mix(in srgb, var(--g1) 16%, transparent); stroke: none; }
+.dg .grid { stroke: var(--border); stroke-width: 1; }
+.dg .frame { fill: none; stroke: var(--border-2); stroke-width: 1; }
+.dg .curve { fill: none; stroke: var(--action); stroke-width: 2.6; stroke-linejoin: round; }
+.dg .curve2 { fill: none; stroke: var(--g1); stroke-width: 2.2; stroke-dasharray: 7 4; }
+.dg .duty { fill: var(--callout-4); stroke: var(--card); stroke-width: 2; }
+.dg .pump { fill: var(--card); stroke: var(--ink-2); stroke-width: 1.6; }
+.dg .pumptri { fill: var(--ink-2); }
+.dg .pumpch { fill: var(--ink-2); font-weight: 700; }
+.dg .pipe-line { fill: none; stroke: var(--g1); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.dg .pipe-line.bilge { stroke: var(--faint); }
+.dg .pipe-run { stroke: var(--g1); stroke-width: 9; fill: none; stroke-linecap: butt; }
+.dg .pipe-run.thin { stroke-width: 5; }
+.dg .band { stroke: var(--card); stroke-width: 1; }
+.dg .flowhead { fill: var(--ink); }
+.dg .block { fill: var(--card); stroke: var(--ink-2); stroke-width: 1.4; }
+.dg .blocktext { font-size: 12.5px; font-weight: 600; fill: var(--ink-2); }
+.dg text.big { font-size: 14px; font-weight: 600; }
+.dg .vtrack { fill: var(--plate); stroke: var(--border-2); }
+.dg .vband { fill: var(--pass-tint); stroke: var(--pass); stroke-width: 1; }
+.dg .vok { fill: var(--pass); } .dg .vbad { fill: var(--fail); }
+.dg .bargood { fill: var(--pass-tint); stroke: var(--pass); }
+.dg .barbad { fill: var(--fail-tint); stroke: var(--fail); }
+.dg .barwarn { fill: var(--warn-tint); stroke: var(--warn); }
+.dg .barref { fill: var(--action-tint); stroke: var(--action); }
+.dg .barok { fill: var(--plate); stroke: var(--border-2); }
+.dg .barsel { fill: var(--pass-tint); stroke: var(--pass); stroke-width: 2; }
+.dg .anchor { fill: var(--ink-2); }
+.dg .hot { fill: var(--warn-tint); stroke: var(--warn); }
+.dg .receiver { fill: var(--plate); stroke: var(--ink-2); stroke-width: 1.4; }
+
+/* ---- Print / PDF: light colours, no controls, source line ---- */
+@media print {
+  :root, :root[data-theme='dark'] {
+    --ink: #0A0B12; --ink-2: #2A2E3A; --muted: #4B5263; --faint: #6B7280;
+    --bg: #FFFFFF; --card: #FFFFFF; --plate: #F3F4F8; --plate-2: #F6F7FA; --border: #D6D9E3; --border-2: #C7CBD6;
+    --action: #6D28D9; --action-tint: #F3EEFF; --action-line: #DDD6FE;
+    --pass: #15803D; --pass-tint: #DCFCE7; --pass-line: #BBF7D0; --pass-ink: #166534;
+    --callout-3: #0A0B12;
+  }
+  html, html[data-theme], body { background: #fff !important; color-scheme: light !important; }
+  .sidebar, .backdrop, .menu-btn, .search, [data-theme-toggle], .skip, .zoom-btn,
+  [data-no-print] { display: none !important; }
+  .appbar { position: static !important; backdrop-filter: none !important; border-bottom: 1px solid #D6D9E3; }
+  .appbar::after { content: 'aispulse.sujikumar.com'; margin-left: auto; font: 12px var(--font-mono); color: #6B7280; }
+  .main { padding: 12px 0 0 !important; zoom: 0.8; }
+  figure, .value, .verdict, .steps li { break-inside: avoid; }
+  .vgroup-title { break-after: avoid; }
+  a { color: inherit !important; text-decoration: none; }
+  @page { margin: 12mm; }
+}
+
+/* AIS tool diagrams */
+.dg .ring { fill: none; stroke: var(--border-2); stroke-width: 1; }
+.dg .limit { fill: var(--fail-tint); stroke: var(--fail); stroke-width: 1; stroke-dasharray: 4 3; }
+.dg .rml { stroke: var(--action); stroke-width: 2.2; stroke-dasharray: 8 4; fill: none; }
+.dg .own { fill: var(--callout-2); stroke: var(--card); stroke-width: 1.5; }
+.dg .tgt { fill: var(--callout-4); stroke: var(--card); stroke-width: 1.5; }
+.dg .sea { fill: color-mix(in srgb, var(--g1) 14%, transparent); stroke: var(--g1); stroke-width: 1.2; }
+.dg .mast { stroke: var(--ink-2); stroke-width: 2.2; }
+.dg .digit { fill: var(--plate); stroke: var(--border-2); }
+.dg .digit.mid { fill: var(--action-tint); stroke: var(--action); }
+.dg .digit.chk { fill: var(--warn-tint); stroke: var(--warn); }
+.dg text.big { font-size: 20px; font-weight: 600; }

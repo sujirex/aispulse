@@ -1,0 +1,85 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+---
+<AppShell title="Fleet table" description="Every vessel in a region as a sortable table — name, MMSI, IMO, flag, type, status, speed, destination and size — with CSV export." pageKey="fleet" crumb="Live">
+  <div class="page-head">
+    <div><h1>Fleet table</h1><p data-status>Loading…</p></div>
+    <div class="actions">
+      <select data-region aria-label="Region"><option value="baltic">Baltic — live</option><option value="norway">Norway — live</option><option value="india">India — simulated</option></select>
+      <input type="search" data-q placeholder="Filter…" aria-label="Filter vessels" />
+      <button type="button" class="btn" data-csv>CSV</button>
+    </div>
+  </div>
+  <p class="sim" data-sim hidden>Simulated traffic for demonstration — these are not real ships.</p>
+  <div class="card"><div class="scroll"><table class="tbl" data-table></table></div></div>
+  <p class="small muted" data-attr></p>
+</AppShell>
+
+<script>
+  import { Fleet, length, type Vessel, type Source } from '../../lib/ais/model';
+  import { BalticFeed, NorwayFeed, IndiaFeed, type Feed } from '../../lib/feeds';
+  import { NAV_STATUS, shipTypeText, mmsiInfo, catColour } from '../../lib/ais/codes';
+  const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+  const fleet = new Fleet();
+  const feeds: Record<Source, Feed> = { baltic: new BalticFeed(fleet), norway: new NorwayFeed(fleet), india: new IndiaFeed(fleet) };
+  const ATTR: Record<Source, string> = { baltic: 'AIS data: Fintraffic / digitraffic.fi, CC BY 4.0.', norway: 'AIS data: Norwegian Coastal Administration open AIS, NLOD 2.0.', india: 'Simulated vessels — invented for the demo.' };
+  const sel = document.querySelector<HTMLSelectElement>('[data-region]')!, q = document.querySelector<HTMLInputElement>('[data-q]')!;
+  let region = (new URLSearchParams(location.search).get('r') as Source) || 'baltic'; sel.value = region;
+  type Col = { k: string; label: string; v: (x: Vessel) => string | number; num?: boolean };
+  const COLS: Col[] = [
+    { k: 'name', label: 'Name', v: (x) => x.name || '' }, { k: 'mmsi', label: 'MMSI', v: (x) => x.mmsi, num: true }, { k: 'imo', label: 'IMO', v: (x) => x.imo ?? '', num: true },
+    { k: 'flag', label: 'Flag', v: (x) => mmsiInfo(x.mmsi).country }, { k: 'type', label: 'Type', v: (x) => shipTypeText(x.shipType) },
+    { k: 'status', label: 'Status', v: (x) => (x.navStat != null ? NAV_STATUS[x.navStat] : '') }, { k: 'sog', label: 'Speed kn', v: (x) => x.sog ?? '', num: true },
+    { k: 'cog', label: 'Course °', v: (x) => x.cog ?? '', num: true }, { k: 'dest', label: 'Destination', v: (x) => x.destination ?? '' },
+    { k: 'len', label: 'Length m', v: (x) => length(x) ?? '', num: true }, { k: 'dr', label: 'Draught m', v: (x) => x.draught ?? '', num: true },
+    { k: 'seen', label: 'Seen', v: (x) => (x.t ? Math.round((Date.now() - x.t) / 60000) : ''), num: true },
+  ];
+  let sortK = 'name', dir = 1;
+  const rows = () => {
+    const t = q.value.trim().toLowerCase();
+    const list = fleet.list(region).filter((x) => !t || COLS.some((c) => String(c.v(x)).toLowerCase().includes(t)));
+    const c = COLS.find((x) => x.k === sortK)!;
+    return list.sort((a, b) => { const A = c.v(a), B = c.v(b); return (A === '' ? 1 : B === '' ? -1 : typeof A === 'number' && typeof B === 'number' ? A - B : String(A).localeCompare(String(B))) * dir; });
+  };
+  function render() {
+    const list = rows();
+    document.querySelector<HTMLElement>('[data-table]')!.innerHTML = `<thead><tr>${COLS.map((c) => `<th class="${c.num ? 'num' : ''}"><button type="button" data-sort="${c.k}">${c.label}${sortK === c.k ? (dir > 0 ? ' ▲' : ' ▼') : ''}</button></th>`).join('')}</tr></thead><tbody>${
+      list.slice(0, 1500).map((x) => `<tr><td><span class="sw" style="background:${catColour(x.cat)}"></span><a href="/?r=${region}&mmsi=${x.mmsi}">${esc(x.name || '—')}</a></td>${COLS.slice(1).map((c) => `<td class="${c.num ? 'num' : ''}">${esc(c.k === 'seen' && c.v(x) !== '' ? `${c.v(x)} min` : c.v(x))}</td>`).join('')}</tr>`).join('')}</tbody>`;
+    document.querySelector<HTMLElement>('[data-status]')!.textContent = `${feeds[region].status.msg} · ${list.length} vessels${list.length > 1500 ? ' (first 1,500 shown — filter to narrow)' : ''}`;
+  }
+  document.querySelector('[data-table]')!.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('[data-sort]') as HTMLElement | null; if (!b) return; if (sortK === b.dataset.sort) dir = -dir; else { sortK = b.dataset.sort!; dir = 1; } render(); });
+  q.addEventListener('input', render);
+  function start(r: Source) {
+    feeds[region].stop(); region = r; document.querySelector<HTMLElement>('[data-sim]')!.hidden = r !== 'india';
+    document.querySelector<HTMLElement>('[data-attr]')!.textContent = ATTR[r]; feeds[r].start(); render();
+    history.replaceState(null, '', `?r=${r}`);
+  }
+  sel.addEventListener('change', () => start(sel.value as Source));
+  for (const f of Object.values(feeds)) f.onStatus(() => { if (f.source === region) render(); });
+  document.querySelector('[data-csv]')!.addEventListener('click', () => {
+    const qq = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+    const body = '﻿' + [COLS.map((c) => qq(c.label)).join(','), ...rows().map((x) => COLS.map((c) => qq(c.v(x))).join(','))].join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'text/csv' })); a.download = `AISPulse-${region}-${new Date().toISOString().slice(0, 16).replace(':', '')}.csv`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  setInterval(render, 10000);
+  start(region);
+</script>
+
+<style>
+  .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 14px; }
+  h1 { margin: 0; font-size: 26px; } .page-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .actions select, .actions input { height: 38px; padding: 0 10px; border: 1px solid var(--border-2); border-radius: var(--r-md); background: var(--card); color: var(--ink); }
+  .btn { height: 38px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card); font-weight: 600; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-xl); padding: 6px 8px; }
+  .scroll { overflow: auto; max-height: calc(100vh - 230px); }
+  .sim { font-size: 12.5px; padding: 8px 12px; border-radius: var(--r-md); background: var(--warn-tint); color: var(--warn-ink); border: 1px solid var(--warn-line); }
+  .small { font-size: 12px; } .muted { color: var(--muted); }
+  :global([data-table]) { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  :global([data-table] th) { position: sticky; top: 0; background: var(--card); text-align: left; border-bottom: 1px solid var(--border); padding: 0; z-index: 1; }
+  :global([data-table] th button) { width: 100%; text-align: inherit; border: 0; background: none; padding: 8px; font: 600 10.5px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--faint); cursor: pointer; white-space: nowrap; }
+  :global([data-table] td) { padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  :global([data-table] .num) { text-align: right; font-family: var(--font-mono); }
+  :global([data-table] .sw) { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 7px; }
+</style>

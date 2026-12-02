@@ -1,0 +1,91 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+const SAMPLE = `!AIVDM,1,1,,A,15RTgt0PAso;90TKcjM8h6g208CQ,0*4A
+!AIVDM,2,1,1,A,55?MbV02;H;s<HtKR20EHE:0@T4@Dn2222222216L961O5Gf0NSQEp6ClRp8,0*1C
+!AIVDM,2,2,1,A,88888888880,2*25
+!AIVDM,1,1,,B,B52K>;h00Fc>jpUlNV@ikwpUoP06,0*4C`;
+---
+<AppShell title="NMEA Decoder" description="AIS NMEA decoder: paste !AIVDM sentences and see every decoded field, its bit position and meaning — position reports, static and voyage data, Class B and aids to navigation." pageKey="decoder" crumb="AIS tools">
+  <div class="page-head"><div><h1>NMEA Decoder</h1><p>Paste AIS sentences (one per line). Multi-part messages are joined automatically. Everything is decoded in your browser.</p></div></div>
+  <div class="grid">
+    <section class="card">
+      <h2>Sentences</h2>
+      <textarea data-in spellcheck="false" rows="9">{SAMPLE}</textarea>
+      <p class="small muted">Examples: a Class A position report, a two-part static and voyage message, and a Class B position report.</p>
+    </section>
+    <section class="card"><h2>How an AIS sentence is built</h2>
+      <svg class="dg" viewBox="0 0 640 150" role="img" aria-label="Fields of an AIVDM sentence">
+        <text x="10" y="36" class="mono">!AIVDM , 2 , 1 , 1 , A , 55?MbV02;H;s&lt;Ht… , 0 *1C</text>
+        <line x1="12" y1="46" x2="62" y2="46" class="k1 stroke-only"/><text x="14" y="64" class="legend">talker + type</text>
+        <line x1="76" y1="46" x2="88" y2="46" class="k2 stroke-only"/><text x="70" y="82" class="legend">fragments</text>
+        <line x1="100" y1="46" x2="112" y2="46" class="k3 stroke-only"/><text x="98" y="100" class="legend">fragment no.</text>
+        <line x1="124" y1="46" x2="136" y2="46" class="k4 stroke-only"/><text x="122" y="118" class="legend">message id</text>
+        <line x1="148" y1="46" x2="160" y2="46" class="k5 stroke-only"/><text x="146" y="136" class="legend">VHF channel</text>
+        <line x1="172" y1="46" x2="360" y2="46" class="k6 stroke-only"/><text x="200" y="64" class="legend">payload: 6 bits per character</text>
+        <line x1="374" y1="46" x2="386" y2="46" class="k1 stroke-only"/><text x="370" y="82" class="legend">fill bits</text>
+        <line x1="396" y1="46" x2="424" y2="46" class="k2 stroke-only"/><text x="396" y="100" class="legend">XOR checksum</text>
+      </svg>
+    </section>
+  </div>
+  <div data-out class="out"></div>
+</AppShell>
+
+<script>
+  import { Assembler, decode, checksumOk, MESSAGE_NAMES } from '../../lib/ais/nmea';
+  import { NAV_STATUS, shipTypeText, mmsiInfo } from '../../lib/ais/codes';
+  const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+  const ta = document.querySelector<HTMLTextAreaElement>('[data-in]')!, out = document.querySelector<HTMLElement>('[data-out]')!;
+  const COL = ['#6D28D9', '#B91C1C', '#0891B2', '#D97706', '#15803D', '#DB2777', '#2563EB', '#8A5A83'];
+  const meaning = (name: string, v: unknown) => {
+    if (v === null || v === undefined || v === '') return 'not available';
+    if (name === 'Navigational status') return `${v} — ${NAV_STATUS[v as number] ?? ''}`;
+    if (name === 'Ship type') return `${v} — ${shipTypeText(v as number)}`;
+    if (name === 'Speed over ground') return `${v} kn`;
+    if (name === 'Course over ground' || name === 'True heading') return `${v}°`;
+    if (name === 'Rate of turn') return `${v}°/min`;
+    if (name === 'Latitude' || name === 'Longitude') return `${(v as number).toFixed(6)}°`;
+    if (name === 'Draught') return `${v} m`;
+    if (name.startsWith('Dimension')) return `${v} m`;
+    if (name === 'MMSI') { const i = mmsiInfo(v as number); return `${v} — ${i.kind}${i.country ? `, ${i.country}` : ''}`; }
+    if (name === 'Message type') return `${v} — ${MESSAGE_NAMES[v as number] ?? 'other'}`;
+    return String(v);
+  };
+  function run() {
+    const asm = new Assembler(); let html = '';
+    for (const raw of ta.value.split(/\r?\n/)) {
+      const line = raw.trim(); if (!line) continue;
+      const ck = checksumOk(line.slice(line.search(/![A-Z]{2}VD[MO],/)));
+      const p = asm.push(line);
+      if (!p) { if (!/![A-Z]{2}VD[MO],/.test(line)) html += `<div class="card bad">Not an AIS sentence: <code>${esc(line)}</code></div>`; else if (ck === false) html += `<div class="card bad">Checksum fails: <code>${esc(line)}</code></div>`; continue; }
+      const d = decode(p[0], p[1]);
+      if (!d) { html += `<div class="card bad">Could not decode payload (too short or unsupported): <code>${esc(p[0])}</code></div>`; continue; }
+      const total = Math.max(...d.layout.map(([, s, l]) => s + l));
+      const strip = d.layout.map(([n, s, l], i) => `<rect x="${(s / total) * 620 + 10}" y="10" width="${Math.max(1, (l / total) * 620 - 1)}" height="22" fill="${COL[i % COL.length]}" opacity=".75"><title>${esc(n)}: bits ${s}–${s + l - 1}</title></rect>`).join('');
+      html += `<section class="card"><h2>${esc(MESSAGE_NAMES[d.type] ?? `Message type ${d.type} (not decoded in detail)`)} <span class="muted small">· MMSI ${d.mmsi} · ${ck === false ? 'checksum FAILS' : 'checksum OK'}</span></h2>
+        <svg class="dg strip" viewBox="0 0 640 44" role="img" aria-label="Bit layout">${strip}<text x="10" y="42" class="legend">bit 0</text><text x="630" y="42" class="legend end">bit ${total - 1}</text></svg>
+        <div class="scroll"><table class="tbl"><thead><tr><th></th><th>Field</th><th class="num">Bits</th><th>Value</th></tr></thead><tbody>${
+          d.layout.map(([n, s, l, v], i) => `<tr><td><span class="key" style="background:${COL[i % COL.length]}"></span></td><td>${esc(n)}</td><td class="num">${s}–${s + l - 1}</td><td>${esc(meaning(n, v))}</td></tr>`).join('')}</tbody></table></div></section>`;
+    }
+    out.innerHTML = html || '<p class="muted">Paste one or more !AIVDM sentences above.</p>';
+  }
+  ta.addEventListener('input', run); run();
+</script>
+
+<style>
+  .page-head { margin-bottom: 16px; } h1 { margin: 0; font-size: 26px; } .page-head p { margin: 4px 0 0; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-xl); padding: 16px 18px; min-width: 0; }
+  .card.bad { border-color: var(--fail-line); color: var(--fail-ink); background: var(--fail-tint); }
+  h2 { margin: 0 0 10px; font-size: 14px; }
+  textarea { width: 100%; box-sizing: border-box; font: 12.5px/1.5 var(--font-mono); padding: 10px; border: 1px solid var(--border-2); border-radius: var(--r-md); background: var(--plate-2); color: var(--ink); resize: vertical; }
+  .out { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
+  .small { font-size: 12px; } .muted { color: var(--muted); }
+  .scroll { overflow-x: auto; }
+  .tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .tbl th { text-align: left; font: 600 10.5px var(--font-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--faint); padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .tbl td { padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .tbl .num { text-align: right; font-family: var(--font-mono); white-space: nowrap; }
+  .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
+  :global(.strip) { margin-bottom: 8px; }
+  code { font-family: var(--font-mono); font-size: 12px; word-break: break-all; }
+</style>

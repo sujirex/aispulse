@@ -1,0 +1,6 @@
+# Store text with LF so Windows checkouts and Cloudflare builds see identical files
+* text=auto eol=lf
+*.woff2 binary
+*.png binary
+*.jpg binary
+*.ico binary
