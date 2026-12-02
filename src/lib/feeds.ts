@@ -1,7 +1,6 @@
 /** Live data feeds. Each feed writes into a Fleet and reports status; the map reads the fleet. */
 import { Fleet, type Source } from './ais/model';
 import { decodeEta } from './ais/codes';
-import { Assembler, decode } from './ais/nmea';
 import { IndiaSim } from './sim';
 
 export interface FeedStatus { state: 'idle' | 'loading' | 'live' | 'error'; msg: string; updated?: number; count?: number; rate?: number }
@@ -62,76 +61,40 @@ export class BalticFeed extends Base {
   }
 }
 
-/* ---------- Norway: Kystverket open AIS (NLOD) via our streaming proxy ---------- */
+/* ---------- Norway: Norwegian Coastal Administration open AIS (NLOD 2.0) via BarentsWatch, through our function ---------- */
+type NoRow = [number, number, number, number | null, number | null, number | null, number | null, number | null, string | null, number | null,
+  string | null, number | null, string | null, number | null, number | null, number | null, number | null, number | null, number | null, string | null];
 export class NorwayFeed extends Base {
   source: Source = 'norway';
-  private ctl: AbortController | null = null;
-  private on = false;
-  private asm = new Assembler();
-  /** raw sentence hook for the live log */
-  onRaw: ((line: string) => void) | null = null;
-  private msgs = 0; private since = Date.now();
-  start() { this.stop(); this.on = true; this.loop(); }
-  stop() { this.on = false; this.ctl?.abort(); this.ctl = null; }
-  private async loop() {
-    let fails = 0;
-    while (this.on) {
-      this.ctl = new AbortController();
-      if (this.status.state !== 'live') this.set({ ...this.status, state: 'loading', msg: 'Connecting to Norwegian AIS…' });
-      try {
-        const r = await fetch('/api/norway', { signal: this.ctl.signal, cache: 'no-store' });
-        if (!r.ok || !r.body) throw new Error(`proxy ${r.status}`);
-        const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
-        let buf = '';
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buf += value;
-          const lines = buf.split(/\r?\n/); buf = lines.pop() ?? '';
-          for (const ln of lines) this.line(ln);
-          const now = Date.now();
-          if (now - this.since > 3000) {
-            this.set({ state: 'live', msg: 'Live · Kystverket open AIS', updated: now, count: this.fleet.list('norway').length, rate: this.msgs / ((now - this.since) / 1000) });
-            this.msgs = 0; this.since = now;
-          }
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  start() { this.stop(); this.tick(); }
+  stop() { if (this.timer) clearTimeout(this.timer); this.timer = null; }
+  private async tick() {
+    if (this.status.state !== 'live') this.set({ ...this.status, state: 'loading', msg: 'Loading Norwegian AIS…' });
+    let wait = 60_000;
+    try {
+      const r = await fetch('/api/norway', { cache: 'no-store' });
+      const j = await r.json() as { error?: string; message?: string; updated?: number; vessels?: NoRow[] };
+      if (j.error === 'not-configured') { this.set({ state: 'error', msg: 'Norway feed not configured yet (BarentsWatch client missing on the server)' }); wait = 300_000; }
+      else if (j.error || !j.vessels) throw new Error(j.message || j.error || `proxy ${r.status}`);
+      else {
+        for (const [mmsi, lat, lon, sog, cog, hdg, nav, t, name, type, call, imo, dest, eta, a, b, c, d, draught, cls] of j.vessels) {
+          this.fleet.position(mmsi, 'norway', {
+            lat, lon, t: t ?? Date.now(), sog: sog == null || sog >= 102.3 ? undefined : sog, cog: cog == null || cog >= 360 ? undefined : cog,
+            heading: hdg == null || hdg === 511 ? undefined : hdg, navStat: nav ?? undefined,
+          });
+          this.fleet.statics(mmsi, 'norway', {
+            name: name ?? undefined, shipType: type ?? undefined, callSign: call ?? undefined, imo: imo || undefined, destination: dest ?? undefined,
+            eta: decodeEta(eta), a: a ?? undefined, b: b ?? undefined, c: c ?? undefined, d: d ?? undefined, draught: draught || undefined,
+            cls: cls === 'B' ? 'B' : cls === 'A' ? 'A' : undefined,
+          });
         }
-        fails = 0;
-      } catch (e) {
-        if (!this.on) return;
-        fails++;
-        this.set({ state: 'error', msg: `Norwegian feed unavailable (${e instanceof Error ? e.message : 'network'}) — retrying` });
-        await new Promise((res) => setTimeout(res, Math.min(30_000, 2000 * fails)));
+        this.set({ state: 'live', msg: 'Live · Kystverket open AIS via BarentsWatch', updated: j.updated ?? Date.now(), count: j.vessels.length });
       }
+    } catch (e) {
+      this.set({ state: 'error', msg: `Norwegian feed unavailable (${e instanceof Error ? e.message : 'network'}) — retrying` });
     }
-  }
-  private line(ln: string) {
-    if (this.onRaw && ln) this.onRaw(ln);
-    // Kystverket lines are prefixed with a tag block: \s:...,c:1700000000*hh\!AIVDM,...
-    const tb = ln.match(/c:(\d{9,10})/), ts = tb ? +tb[1] * 1000 : Date.now();
-    const p = this.asm.push(ln); if (!p) return;
-    const d = decode(p[0], p[1]); if (!d) return;
-    this.msgs++;
-    const F = d.fields;
-    if ((d.type >= 1 && d.type <= 3) || d.type === 18 || d.type === 19) {
-      if (F['Latitude'] == null || F['Longitude'] == null) return;
-      this.fleet.position(d.mmsi, 'norway', {
-        lat: F['Latitude'] as number, lon: F['Longitude'] as number, t: ts, sog: (F['Speed over ground'] as number) ?? undefined,
-        cog: (F['Course over ground'] as number) ?? undefined, heading: (F['True heading'] as number) ?? undefined,
-        navStat: d.type <= 3 ? (F['Navigational status'] as number) : undefined, rot: (F['Rate of turn'] as number) ?? undefined,
-        posAcc: F['Position accuracy'] as boolean, cls: d.type <= 3 ? 'A' : 'B',
-      });
-      if (d.type === 19) this.fleet.statics(d.mmsi, 'norway', { name: F['Vessel name'] as string, shipType: F['Ship type'] as number, a: F['Dimension to bow A'] as number, b: F['Dimension to stern B'] as number, c: F['Dimension to port C'] as number, d: F['Dimension to starboard D'] as number });
-    } else if (d.type === 5) {
-      const mo = F['ETA month'] as number, dy = F['ETA day'] as number, hr = F['ETA hour'] as number, mi = F['ETA minute'] as number;
-      this.fleet.statics(d.mmsi, 'norway', {
-        name: F['Vessel name'] as string, callSign: F['Call sign'] as string, imo: (F['IMO number'] as number) || undefined, shipType: F['Ship type'] as number,
-        a: F['Dimension to bow A'] as number, b: F['Dimension to stern B'] as number, c: F['Dimension to port C'] as number, d: F['Dimension to starboard D'] as number,
-        draught: (F['Draught'] as number) || undefined, destination: F['Destination'] as string, eta: decodeEta((mo << 16) | (dy << 11) | (hr << 6) | mi), cls: 'A',
-      });
-    } else if (d.type === 24) {
-      if (F['Part number'] === 0) this.fleet.statics(d.mmsi, 'norway', { name: F['Vessel name'] as string, cls: 'B' });
-      else this.fleet.statics(d.mmsi, 'norway', { shipType: F['Ship type'] as number, callSign: F['Call sign'] as string, a: F['Dimension to bow A'] as number, b: F['Dimension to stern B'] as number, c: F['Dimension to port C'] as number, d: F['Dimension to starboard D'] as number, cls: 'B' });
-    }
+    this.timer = setTimeout(() => this.tick(), wait);
   }
 }
 

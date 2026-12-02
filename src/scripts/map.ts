@@ -16,7 +16,7 @@ const ago = (t?: number) => { if (!t) return '—'; const s = Math.max(0, (Date.
 
 const REGIONS: Record<Source, { center: [number, number]; zoom: number; attr: string }> = {
   baltic: { center: [60.0, 22.0], zoom: 6, attr: 'AIS: <a href="https://www.digitraffic.fi/en/" target="_blank" rel="noopener">Fintraffic / digitraffic.fi</a>, CC BY 4.0' },
-  norway: { center: [64.5, 12.0], zoom: 5, attr: 'AIS: <a href="https://www.kystverket.no/en/sea-transport-and-ports/ais/access-to-ais-data/" target="_blank" rel="noopener">Norwegian Coastal Administration</a>, NLOD 2.0' },
+  norway: { center: [64.5, 12.0], zoom: 5, attr: 'AIS: <a href="https://www.kystverket.no/en/sea-transport-and-ports/ais/access-to-ais-data/" target="_blank" rel="noopener">Norwegian Coastal Administration</a> via BarentsWatch, NLOD 2.0' },
   india: { center: [15.8, 79.5], zoom: 5, attr: `Simulated traffic (${SIM_SPEEDUP}× real time) — not real ships` },
 };
 
@@ -248,16 +248,10 @@ function refresh() {
 }
 for (const f of Object.values(feeds)) f.onStatus((s) => { if (f.source === region) { showStatus(s); refresh(); } });
 
-const rawBox = document.querySelector<HTMLElement>('[data-raw-log]'); let rawLines: string[] = []; let rawT = 0;
-(feeds.norway as NorwayFeed).onRaw = (ln) => {
-  rawLines.push(ln); if (rawLines.length > 60) rawLines = rawLines.slice(-60);
-  if (rawBox && Date.now() - rawT > 1000 && (rawBox.closest('details') as HTMLDetailsElement)?.open) { rawT = Date.now(); rawBox.textContent = rawLines.join('\n'); }
-};
-
 function setRegion(r: Source, first = false) {
   feeds[region].stop(); region = r; if (!first) { selected = null; renderDetail(); trackLayer.clearLayers(); }
   document.querySelectorAll<HTMLElement>('[data-region]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.region === r)));
-  $('[data-sim-note]').hidden = r !== 'india'; $('[data-raw]').hidden = r !== 'norway';
+  $('[data-sim-note]').hidden = r !== 'india';
   r === 'india' ? indiaLayer.addTo(map) : indiaLayer.remove();
   if (!first) map.setView(REGIONS[r].center, REGIONS[r].zoom);
   const u = new URL(location.href); u.search = `?r=${r}${selected ? `&mmsi=${selected}` : ''}`; history.replaceState(null, '', u);

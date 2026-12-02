@@ -6,7 +6,7 @@ Static Astro site with one Pages Function, for Cloudflare Pages, served at **ais
 
 - **Live map (`/`)**: three regions.
   - **Baltic (live)**: Fintraffic Digitraffic AIS REST API (`meri.digitraffic.fi`), polled every 60 s from the browser. Licence CC BY 4.0.
-  - **Norway (live)**: Norwegian Coastal Administration (Kystverket) open AIS stream, read through `functions/api/norway.ts` (a 25 s TCP window via `cloudflare:sockets`); NMEA is decoded in the browser. Licence NLOD.
+  - **Norway (live)**: Norwegian Coastal Administration open AIS via the BarentsWatch Live AIS API, fetched by `functions/api/norway.ts` (token from a free BarentsWatch AIS client, result cached 60 s at the edge). Licence NLOD 2.0. Needs Pages variables `BW_CLIENT_ID` and `BW_CLIENT_SECRET` (encrypted).
   - **India (simulated)**: 24 demonstration ships routed between 12 ports on a sea-lane graph, running at 20× real time. These are not real ships; every vessel is labelled as simulated and gets no photo or registry lookup.
 - **Vessel panel**: identity, MID flag, ship type, nav status, dimensions, draught, ETA, speed sparkline, track, follow, CSV/KML export, link to CPA.
   - Photo and facts from Wikidata (matched by IMO, property P458) and Wikimedia Commons, with author and licence shown.
@@ -19,7 +19,7 @@ Static Astro site with one Pages Function, for Cloudflare Pages, served at **ais
 
 ```bash
 npm ci
-npm run dev        # http://localhost:4321 (the Norway function needs `npx wrangler pages dev dist`)
+npm run dev        # http://localhost:4321 (the Norway function needs `npx wrangler pages dev dist` and a .dev.vars file, never committed)
 npm test           # decoder, codes, navigation, simulation and calculator tests
 npm run build      # astro check + build + dist/_headers (CSP) + sitemap
 ```
