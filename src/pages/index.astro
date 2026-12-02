@@ -128,6 +128,7 @@ const description = 'Live AIS vessel map: the Baltic (Fintraffic), Norway (Baren
   @keyframes tin { from { opacity: 0; transform: translateY(6px); } }
   .attr { flex: 0 0 auto; padding: 4px 12px; font-size: 10.5px; color: var(--faint); background: var(--card); border-top: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .attr a { color: var(--muted); }
+  @media (max-width: 900px) { .attr { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.35; } }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   [hidden] { display: none !important; }
   /* Leaflet theming */
