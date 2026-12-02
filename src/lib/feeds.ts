@@ -32,7 +32,9 @@ export class BalticFeed extends Base {
     if (this.status.state !== 'live') this.set({ ...this.status, state: 'loading', msg: 'Loading Baltic AIS…' });
     try {
       if (Date.now() - this.lastMeta > 10 * 60_000) {
-        const meta = await fetch(`${DT}/vessels`, { headers: DT_HEAD }).then((r) => { if (!r.ok) throw new Error(`metadata ${r.status}`); return r.json(); }) as {
+        /* first load: metadata changed in the last 30 days (~95 % of ships in view); afterwards only what changed since */
+        const since = this.lastMeta ? this.lastMeta - 120_000 : Date.now() - 30 * 86_400_000;
+        const meta = await fetch(`${DT}/vessels?from=${since}`, { headers: DT_HEAD }).then((r) => { if (!r.ok) throw new Error(`metadata ${r.status}`); return r.json(); }) as {
           mmsi: number; name: string; callSign: string; imo: number; shipType: number; draught: number; destination: string; eta: number;
           referencePointA: number; referencePointB: number; referencePointC: number; referencePointD: number;
         }[];

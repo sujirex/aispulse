@@ -34,7 +34,7 @@ let query = '', movingOnly = false;
 const map = L.map('map', { zoomControl: false, worldCopyJump: true, preferCanvas: true, attributionControl: false }).setView(REGIONS[region].center, REGIONS[region].zoom);
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 const dark = () => document.documentElement.getAttribute('data-theme') === 'dark';
-let base = L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark() ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, { subdomains: 'abcd', maxZoom: 19 }).addTo(map);
+let base = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'base-tiles' }).addTo(map);
 const seamarks = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 18, opacity: 0.9 });
 const indiaLayer = L.layerGroup();
 LANES.forEach(([a, b]) => L.polyline([a, b], { color: '#f59e0b', weight: 1, opacity: 0.35, dashArray: '4 6', interactive: false }).addTo(indiaLayer));
@@ -114,7 +114,7 @@ function renderSide() {
   CATEGORIES.forEach((c) => { const el = document.querySelector(`[data-n="${c.key}"]`); if (el) el.textContent = String(counts[c.key]); });
   const und = all.filter((v) => (v.sog ?? 0) > 0.5).length, anc = all.filter((v) => v.navStat === 1).length, moor = all.filter((v) => v.navStat === 5).length;
   $('[data-kpis]').innerHTML = `<div><b>${all.length}</b><span>vessels</span></div><div><b>${und}</b><span>under way</span></div><div><b>${anc}</b><span>at anchor</span></div><div><b>${moor}</b><span>moored</span></div>`;
-  const sorted = vis.sort((a, b) => (a.name || '~').localeCompare(b.name || '~')).slice(0, 400);
+  const sorted = vis.sort((a, b) => (a.name ? 0 : 1) - (b.name ? 0 : 1) || (a.name || '').localeCompare(b.name || '') || a.mmsi - b.mmsi).slice(0, 400);
   $('[data-list]').innerHTML = sorted.map((v) => `<li data-m="${v.mmsi}" class="${v.mmsi === selected ? 'sel' : ''}"><span class="sw" style="background:${catColour(v.cat)}"></span><span class="nm">${esc(v.name || `MMSI ${v.mmsi}`)}</span><small>${fmt(v.sog, 1)} kn</small></li>`).join('') +
     (vis.length > 400 ? `<li class="more"><small>${vis.length - 400} more — search to narrow the list</small></li>` : '');
 }
@@ -234,7 +234,7 @@ function showStatus(s: FeedStatus) {
   $('[data-status-text]').textContent = `${s.msg}${s.count != null ? ` · ${s.count} vessels` : ''}${s.rate ? ` · ${Math.round(s.rate)} msg/s` : ''}${s.updated ? ` · ${new Date(s.updated).toLocaleTimeString('en-GB')}` : ''}`;
 }
 function attribution() {
-  $('[data-attr]').innerHTML = `${REGIONS[region].attr} · Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>${map.hasLayer(seamarks) ? ' · Sea marks © <a href="https://openseamap.org" target="_blank" rel="noopener">OpenSeaMap</a> (CC BY-SA)' : ''} · Photos: Wikimedia Commons, credited per image`;
+  $('[data-attr]').innerHTML = `${REGIONS[region].attr} · Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors${map.hasLayer(seamarks) ? ' · Sea marks © <a href="https://openseamap.org" target="_blank" rel="noopener">OpenSeaMap</a> (CC BY-SA)' : ''} · Photos: Wikimedia Commons, credited per image`;
 }
 let pending = false;
 function refresh() {
@@ -270,7 +270,7 @@ document.querySelector('[data-theme-toggle]')?.addEventListener('click', () => {
   const next = dark() ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', next);
   try { localStorage.setItem('aispulse-theme', next); } catch { /* storage unavailable */ }
-  base.remove(); base = L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark() ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, { subdomains: 'abcd', maxZoom: 19 }).addTo(map); base.bringToBack();
+  base.remove(); base = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'base-tiles' }).addTo(map); base.bringToBack();
   refresh();
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') select(null); });

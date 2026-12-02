@@ -17,12 +17,14 @@ export const onRequestGet = async ({ request, waitUntil }: Ctx) => {
   if (!ALLOWED.test(url.host) || (origin && new URL(origin).host !== url.host) || (site && site !== 'same-origin')) {
     return new Response('Forbidden', { status: 403 });
   }
-  let socket;
+  let socket: ReturnType<typeof connect> | undefined;
   try {
     socket = connect({ hostname: HOST, port: PORT });
-    await socket.opened;
-  } catch {
-    return new Response('Upstream AIS feed unreachable', { status: 502, headers: { 'Cache-Control': 'no-store' } });
+    await Promise.race([socket.opened, new Promise((_, rej) => setTimeout(() => rej(new Error('connect timeout after 8 s')), 8_000))]);
+  } catch (e) {
+    try { socket?.close(); } catch { /* ignore */ }
+    const why = e instanceof Error ? e.message : String(e);
+    return new Response(`Upstream AIS feed unreachable: ${why}`, { status: 502, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain' } });
   }
   const s = socket;
   waitUntil(new Promise<void>((res) => setTimeout(() => { s.close().catch(() => {}); res(); }, WINDOW_MS)));

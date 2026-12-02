@@ -129,6 +129,7 @@ const description = 'Live AIS vessel map with real ships from the Baltic (Fintra
   /* Leaflet theming */
   .leaflet-container { font-family: var(--font-sans); background: var(--plate); }
   .leaflet-control-attribution { display: none; }
+  :global([data-theme="dark"]) :global(.base-tiles) { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) saturate(.6); }
   .leaflet-bar a { background: var(--card); color: var(--ink); border-color: var(--border); }
   .ship-tip { font: 600 12px var(--font-sans); padding: 4px 8px; }
   /* vessel detail */

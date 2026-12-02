@@ -28,7 +28,7 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' ${[...hashes].join(' ')} https://static.cloudflareinsights.com`,
   "style-src 'self' 'unsafe-inline'",           // Leaflet and diagram style attributes
-  "img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://tiles.openseamap.org https://upload.wikimedia.org https://thumb.wikimedia.org",
+  "img-src 'self' data: blob: https://tile.openstreetmap.org https://tiles.openseamap.org https://upload.wikimedia.org https://thumb.wikimedia.org",
   "font-src 'self'",
   "connect-src 'self' https://cloudflareinsights.com https://meri.digitraffic.fi https://query.wikidata.org https://commons.wikimedia.org",
   "object-src 'none'",
