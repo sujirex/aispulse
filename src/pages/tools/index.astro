@@ -1,0 +1,25 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import { toolsBySection } from '../../data/registry';
+const groups = toolsBySection();
+---
+<AppShell title="Tools" description="Every AISPulse page and tool: live map, fleet table, traffic analytics, CPA/TCPA, distance and ETA, AIS radio range, MMSI and IMO check, NMEA decoder and the AIS guide." pageKey="tools">
+  <div class="page-head"><h1>Tools</h1><p>Live data, navigation calculators and AIS decoders. Everything runs in your browser; nothing you type is sent anywhere.</p></div>
+  <section class="sec"><h2>Live</h2><div class="tiles">
+    <a class="tile" href="/"><b>Live map</b><span>Vessels in seven regions on the chart, with tracks, photos, to-scale drawings and follow.</span></a>
+    {groups[0].tools.map((t) => <a class="tile" href={t.href}><b>{t.title}</b><span>{t.desc}</span></a>)}
+  </div></section>
+  {groups.slice(1).map((g) => (
+    <section class="sec"><h2>{g.section}</h2><div class="tiles">
+      {g.tools.map((t) => <a class="tile" href={t.href}><b>{t.title}</b><span>{t.desc}</span></a>)}
+    </div></section>
+  ))}
+</AppShell>
+<style>
+  .page-head { margin-bottom: 14px; } h1 { margin: 0; font-size: 26px; } .page-head p { margin: 4px 0 0; color: var(--muted); font-size: 13.5px; }
+  .sec + .sec { margin-top: 18px; } h2 { margin: 0 0 10px; font: 600 11px var(--font-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .tile { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--r-xl); background: var(--card); color: var(--ink); transition: border-color .15s var(--ease), transform .15s var(--ease); }
+  .tile:hover { border-color: var(--action-line); transform: translateY(-1px); }
+  .tile b { font-size: 15px; } .tile span { font-size: 13px; color: var(--muted); line-height: 1.5; }
+</style>

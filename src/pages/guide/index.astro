@@ -3,6 +3,51 @@ import AppShell from '../../layouts/AppShell.astro';
 import { NAV_STATUS, CATEGORIES, shipTypeText } from '../../lib/ais/codes';
 import { MESSAGE_NAMES } from '../../lib/ais/nmea';
 const types = [30, 31, 32, 33, 34, 35, 36, 37, 40, 50, 51, 52, 53, 54, 55, 58, 59, 60, 70, 71, 80, 84, 90];
+// ---------- anatomy of one AIVDM sentence (gpsd test sample, decoded by the tests)
+const SENT = [['!AIVDM', 'talker + sentence', 'AI = AIS, VDM = received from other ships'], ['1', 'fragments', 'total sentences in this message'], ['1', 'fragment no.', 'this is part 1'], ['', 'sequence id', 'empty for single-part messages'], ['A', 'channel', 'A = 161.975 MHz, B = 162.025 MHz'], ['15RTgt0PAso;90TKcjM8h6g208CQ', 'payload', '6-bit ASCII armour: 28 characters = 168 bits'], ['0', 'fill bits', 'padding at the end of the payload'], ['*4A', 'checksum', 'XOR of every character between ! and *']];
+const anatomy = (() => {
+  const W = 620, cw = 8.2; let x = 20, out = '';
+  SENT.forEach(([t], i) => {
+    const w = Math.max(t.length, 1) * cw + 8, cx = x + w / 2;
+    out += `<circle cx="${cx}" cy="16" r="9" class="k1"/><text x="${cx}" y="20" class="mid num">${i + 1}</text><line x1="${cx}" y1="25" x2="${cx}" y2="34" class="soft"/>`;
+    out += `<rect x="${x}" y="34" width="${w}" height="28" rx="5" class="${i === 5 ? 'body2' : 'body'}"/><text x="${cx}" y="53" class="mono mid">${t || '∅'}</text>`;
+    x += w;
+    if (i < SENT.length - 1) { out += `<text x="${x + cw / 2}" y="53" class="mono mid cap">,</text>`; x += cw; }
+  });
+  return `<svg class="dg anat" viewBox="0 0 ${W} 72" role="img" aria-label="The eight fields of one AIVDM sentence, numbered; the key below names each">${out}</svg>`;
+})();
+// the 168 payload bits of that type 1 message, to scale
+const BITS: [string, number, string][] = [['type', 6, '1'], ['rpt', 2, '0'], ['MMSI', 30, '371798000'], ['nav', 4, '0'], ['ROT', 8, 'raw −127'], ['SOG', 10, '12.3 kn'], ['acc', 1, '1'], ['longitude', 28, '−123.39538°'], ['latitude', 27, '48.38163°'], ['COG', 12, '224°'], ['HDG', 9, '215°'], ['sec', 6, '33'], ['other', 25, 'manoeuvre, RAIM, radio']];
+const bitmap = (() => {
+  const W = 760, x0 = 20, span = W - 40, per = span / 168; let x = x0, out = '';
+  BITS.forEach(([n, b, v], i) => {
+    const w = b * per, cx = x + w / 2, wide = w > 44;
+    out += `<rect x="${x.toFixed(1)}" y="20" width="${w.toFixed(1)}" height="30" class="${i % 2 ? 'body' : 'body2'}"/>`;
+    if (wide) out += `<text x="${cx.toFixed(1)}" y="39" class="mid">${n}</text><text x="${cx.toFixed(1)}" y="68" class="cap mid">${v}</text>`;
+    else out += `<line x1="${cx.toFixed(1)}" y1="50" x2="${cx.toFixed(1)}" y2="${78 + (i % 3) * 13}" class="soft"/><text x="${cx.toFixed(1)}" y="${90 + (i % 3) * 13}" class="cap mid">${n} ${v}</text>`;
+    if (w > 24) out += `<text x="${x.toFixed(1)}" y="14" class="cap">${Math.round((x - x0) / per)}</text>`;
+    x += w;
+  });
+  return `<svg class="dg anat" viewBox="0 0 ${W} 132" role="img" aria-label="Bit layout of the 168-bit type 1 position report, drawn to scale: type, repeat, MMSI, navigational status, rate of turn, speed, accuracy, longitude, latitude, course, heading, time stamp">${out}<text x="${x0 + span}" y="14" class="cap end">168</text></svg>`;
+})();
+// ---------- how AISPulse gets its data
+const flow = (() => {
+  const b = (x: number, y: number, w: number, h: number, t: string, s: string, k = 'body') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" class="${k}"/><text x="${x + w / 2}" y="${y + 22}" class="mid"><tspan font-weight="600">${t}</tspan></text>${s.split('|').map((l, i) => `<text x="${x + w / 2}" y="${y + 40 + i * 14}" class="cap mid">${l}</text>`).join('')}`;
+  const a = (d: string, ex: number, ey: number, ang: number) => `<path d="${d}" class="line"/><path d="M${ex},${ey} l-8,-4.5 v9z" class="arrowhead" transform="rotate(${ang} ${ex} ${ey})"/>`;
+  return `<svg class="dg flow" viewBox="0 0 760 300" role="img" aria-label="Data flow: Finnish, Norwegian and community AIS networks reach the browser either directly or through two AISPulse edge functions with a 60-second cache; the India demo is simulated in the browser; the map, fleet table and analytics read one in-memory fleet">
+    ${b(10, 10, 200, 62, 'Fintraffic Digitraffic', 'Baltic · REST, CORS open')}
+    ${b(10, 86, 200, 62, 'BarentsWatch AIS', 'Norway · OAuth client')}
+    ${b(10, 162, 200, 62, 'Open Waters AIS', 'India West, Gulf, Singapore,|New York · community')}
+    ${b(10, 238, 200, 52, 'India simulation', '24 ships, 12 ports, 20×', 'body2')}
+    ${b(280, 86, 190, 138, 'Edge functions', '/api/norway · /api/community|keys stay on the server|compact rows|60 s cache at the edge', 'body2')}
+    ${b(550, 60, 200, 190, 'Your browser', 'polls every 60 s|one in-memory fleet with|tracks (240 points each)||map · fleet · analytics|vessel panel', 'body2')}
+    ${a('M210,41 C380,30 470,60 548,92', 548, 92, 18)}
+    ${a('M210,117 H278', 278, 117, 0)}${a('M210,193 H278', 278, 193, 0)}
+    ${a('M470,155 H548', 548, 155, 0)}
+    ${a('M210,264 C380,280 480,250 548,228', 548, 228, -16)}
+    <text x="380" y="32" class="cap mid">direct</text><text x="510" y="148" class="cap mid">JSON</text>
+  </svg>`;
+})();
 ---
 <AppShell title="AIS Guide" description="How AIS works: Class A and B transponders, reporting intervals, message types, navigational status and ship type codes, antenna dimensions, MMSI structure, data sources, licences and limits." pageKey="guide" crumb="Reference">
   <div class="page-head"><h1>AIS guide</h1><p>What the Automatic Identification System sends, how often, and how to read it — and where AISPulse's data comes from.</p></div>
@@ -25,7 +70,7 @@ const types = [30, 31, 32, 33, 34, 35, 36, 37, 40, 50, 51, 52, 53, 54, 55, 58, 5
   </section>
 
   <section id="classes" class="card"><h2>Class A and Class B</h2>
-    <div class="scroll"><table class="tbl"><thead><tr><th></th><th>Class A</th><th>Class B</th></tr></thead><tbody>
+    <div class="scroll" tabindex="0"><table class="tbl"><thead><tr><th><span class="sr-only">Item</span></th><th>Class A</th><th>Class B</th></tr></thead><tbody>
       <tr><td>Who</td><td>SOLAS ships: cargo, tankers, passenger ships</td><td>Fishing boats, workboats, yachts</td></tr>
       <tr><td>Power</td><td>12.5 W</td><td>2 W (SOTDMA units up to 5 W)</td></tr>
       <tr><td>Position messages</td><td>1, 2, 3</td><td>18 (and 19)</td></tr>
@@ -35,7 +80,7 @@ const types = [30, 31, 32, 33, 34, 35, 36, 37, 40, 50, 51, 52, 53, 54, 55, 58, 5
   </section>
 
   <section id="rates" class="card"><h2>Reporting rates (ITU-R M.1371)</h2>
-    <div class="scroll"><table class="tbl"><thead><tr><th>Condition</th><th class="num">Interval</th></tr></thead><tbody>
+    <div class="scroll" tabindex="0"><table class="tbl"><thead><tr><th>Condition</th><th class="num">Interval</th></tr></thead><tbody>
       <tr><td>Class A at anchor or moored, not moving faster than 3 kn</td><td class="num">3 min</td></tr>
       <tr><td>Class A 0–14 kn</td><td class="num">10 s</td></tr>
       <tr><td>Class A 0–14 kn and changing course</td><td class="num">3⅓ s</td></tr>
@@ -49,10 +94,16 @@ const types = [30, 31, 32, 33, 34, 35, 36, 37, 40, 50, 51, 52, 53, 54, 55, 58, 5
   </section>
 
   <section id="messages" class="card"><h2>Messages AISPulse decodes</h2>
-    <div class="scroll"><table class="tbl"><thead><tr><th class="num">Type</th><th>Name</th></tr></thead><tbody>
+    <div class="scroll" tabindex="0"><table class="tbl"><thead><tr><th class="num">Type</th><th>Name</th></tr></thead><tbody>
       {Object.entries(MESSAGE_NAMES).map(([k, v]) => <tr><td class="num">{k}</td><td>{v}</td></tr>)}
     </tbody></table></div>
-    <p class="note">Try them in the <a href="/tools/decoder/">NMEA decoder</a>.</p>
+    <h3>Anatomy of one sentence</h3>
+    <p>Receivers pass AIS on as NMEA 0183 <code>!AIVDM</code> sentences. The binary message is packed into the payload six bits per character; long messages such as type 5 are split over two sentences.</p>
+    <div class="scroll" tabindex="0"><div class="anat-w" set:html={anatomy} /></div>
+    <ol class="anat-key">{SENT.map(([t, name, note]) => <li><b>{name}</b> <code>{t || 'empty'}</code> — {note}</li>)}</ol>
+    <p>The same payload unpacked: the 168 bits of this type 1 position report, to scale. Longitude and latitude take a third of the message, in 1/10 000 of a minute.</p>
+    <div class="scroll" tabindex="0"><div class="wide" set:html={bitmap} /></div>
+    <p class="note">Paste the sentence into the <a href="/tools/decoder/">NMEA decoder</a> to see every field.</p>
   </section>
 
   <section id="status" class="card"><h2>Navigational status codes</h2>
@@ -83,7 +134,8 @@ const types = [30, 31, 32, 33, 34, 35, 36, 37, 40, 50, 51, 52, 53, 54, 55, 58, 5
   </section>
 
   <section id="sources" class="card"><h2>Where AISPulse's data comes from</h2>
-    <div class="scroll"><table class="tbl"><thead><tr><th>Region</th><th>Source</th><th>Licence</th><th>Notes</th></tr></thead><tbody>
+    <div class="scroll" tabindex="0"><div class="wide" set:html={flow} /></div>
+    <div class="scroll" tabindex="0"><table class="tbl"><thead><tr><th>Region</th><th>Source</th><th>Licence</th><th>Notes</th></tr></thead><tbody>
       <tr><td>Baltic (live)</td><td>Fintraffic Digitraffic marine API</td><td>CC BY 4.0</td><td class="wrap">Finnish coastal network; Class A positions and metadata; some messages filtered or modified by the provider. Refreshed every minute.</td></tr>
       <tr><td>Norway (live)</td><td>Norwegian Coastal Administration (Kystverket) open AIS, via the BarentsWatch Live AIS API</td><td>NLOD 2.0</td><td class="wrap">Latest position of every vessel, refreshed every 60 s through AISPulse's server. Some small fishing and leisure craft are excluded by the provider for privacy.</td></tr>
       <tr><td>India West, Gulf, Singapore, New York (live, community)</td><td>Open Waters AIS: AISHub, aisstream.io and volunteer receivers</td><td>Per source; aggregate ODbL</td><td class="wrap">No government publishes open live AIS for these waters, so they come from a community network, free for non-commercial use. Coverage depends on volunteers; positions via AISHub arrive about 2 minutes late, and ships not heard for 30 minutes are shown faded. Refreshed every minute.</td></tr>
@@ -122,4 +174,11 @@ const types = [30, 31, 32, 33, 34, 35, 36, 37, 40, 50, 51, 52, 53, 54, 55, 58, 5
   .cats i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
   .note { font-size: 12.5px; color: var(--faint); } .muted { color: var(--muted); } .small { font-size: 12.5px; }
   ul { margin: 0; padding-left: 20px; line-height: 1.7; }
+  h3 { margin: 16px 0 6px; font-size: 14px; }
+  section p :global(a), .note :global(a), td :global(a) { text-decoration: underline; text-underline-offset: 2px; }
+  .wide { min-width: 660px; } .anat-w { min-width: 560px; max-width: 760px; }
+  .anat-key { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 4px 18px; margin: 8px 0 10px; padding-left: 22px; font-size: 13px; line-height: 1.5; }
+  .anat-key li::marker { color: var(--callout-1); font-weight: 700; }
+  :global(.dg .num) { fill: var(--card); font: 700 10px var(--font-mono); } :global(.dg.anat), :global(.dg.flow) { max-height: none; }
+  code { font: 12.5px var(--font-mono); background: var(--plate); padding: 1px 5px; border-radius: 5px; }
 </style>

@@ -1,4 +1,4 @@
-# AISPulse — live AIS vessel map and navigation tools (v2)
+# AISPulse — live AIS vessel map and navigation tools (v3)
 
 Static Astro site with one Pages Function, for Cloudflare Pages, served at **aispulse.sujikumar.com**. Replaces the Go app that ran on Render (v1).
 
@@ -13,15 +13,17 @@ Static Astro site with one Pages Function, for Cloudflare Pages, served at **ais
   - Photo and facts from Wikidata (matched by IMO, property P458) and Wikimedia Commons, with author and licence shown.
   - To-scale plan and profile drawing generated from the AIS A/B/C/D dimensions.
 - **Fleet table (`/fleet/`)**: sortable, filterable, CSV export.
+- **Traffic analytics (`/stats/`)**: per region, refreshed with the feed: vessels, moving, at anchor, moored, median speed, Class A/B; ship types, navigational status, speed and length histograms, top flags (from the MID), age of last position, a density grid and data completeness (IMO, dimensions, destination). Pure functions in `src/lib/stats.ts`, tested.
+- **Tools index (`/tools/`)**: every page and tool by section.
 - **Tools (`/tools/`)**: CPA/TCPA with relative-motion plot, distance and ETA (great circle vs rhumb line), AIS radio range, MMSI and IMO check, NMEA decoder (types 1–5, 18, 19, 21, 24 with a bit-layout view).
-- **Guide (`/guide/`)**: Class A and B, reporting rates, message types, nav status, ship-type codes, dimensions, MMSI, data sources, limits.
+- **Guide (`/guide/`)**: Class A and B, reporting rates, message types with the anatomy of an `!AIVDM` sentence and the 168-bit type 1 layout to scale, nav status, ship-type codes, dimensions, MMSI, a data-flow diagram of the sources, licences, limits.
 
 ## Develop
 
 ```bash
 npm ci
 npm run dev        # http://localhost:4321 (the Norway function needs `npx wrangler pages dev dist` and a .dev.vars file, never committed)
-npm test           # decoder, codes, navigation, simulation and calculator tests
+npm test           # decoder, codes, navigation, simulation, calculator and analytics tests
 npm run build      # astro check + build + dist/_headers (CSP) + sitemap
 ```
 
@@ -40,6 +42,7 @@ npm run build      # astro check + build + dist/_headers (CSP) + sitemap
 - `src/lib/feeds.ts`, `src/lib/sim.ts`: data feeds and the India simulation.
 - `src/lib/wiki.ts`, `src/lib/drawing.ts`: photo and facts lookup, vessel drawing.
 - `src/lib/nav.ts`: great circle, rhumb line, CPA, radio horizon.
+- `src/lib/stats.ts`: traffic analytics (histograms, density grid, completeness).
 - `src/calculators/`: one spec per tool page.
 - `scripts/headers.mjs`: writes `_headers` (CSP with script hashes) and the sitemap after the build.
 

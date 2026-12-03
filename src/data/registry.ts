@@ -5,6 +5,7 @@ export const SECTIONS = ['Live', 'Navigation tools', 'AIS tools', 'Reference'] a
 
 export const TOOLS: Tool[] = [
   { key: 'fleet', title: 'Fleet table', href: '/fleet/', section: 'Live', keywords: 'list table export csv kml', desc: 'Every vessel in a region as a sortable table, with CSV export.' },
+  { key: 'stats', title: 'Traffic analytics', href: '/stats/', section: 'Live', keywords: 'statistics density chart speed flag type', desc: 'Live statistics per region: ship types, status, speeds, lengths, flags, data age and a density grid.' },
   { key: 'cpa', title: 'CPA / TCPA', href: '/tools/cpa/', section: 'Navigation tools', keywords: 'collision closest point approach colregs', desc: 'Closest point of approach and time to it for two ships on steady courses.' },
   { key: 'distance', title: 'Distance & ETA', href: '/tools/distance/', section: 'Navigation tools', keywords: 'great circle rhumb line passage time', desc: 'Great-circle and rhumb-line distance, course and arrival time.' },
   { key: 'radio-range', title: 'AIS Radio Range', href: '/tools/radio-range/', section: 'Navigation tools', keywords: 'vhf horizon antenna height receiver', desc: 'VHF horizon between two antennas — how far a receiver will hear ships.' },

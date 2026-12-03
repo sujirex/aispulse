@@ -1,0 +1,159 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import { REGIONS, KIND_LABEL } from '../../lib/regions';
+---
+<AppShell title="Traffic analytics" description="Live statistics for each AIS region: ship types, navigational status, speed and length distributions, flags, data freshness and a traffic density grid, refreshed every minute." pageKey="stats" crumb="Live">
+  <div class="page-head">
+    <div><h1>Traffic analytics</h1><p data-status>Loading…</p></div>
+    <div class="actions">
+      <select data-region aria-label="Region">{REGIONS.map((r) => <option value={r.key}>{r.label} — {KIND_LABEL[r.kind]}</option>)}</select>
+      <a class="btn" data-map href="/">Open on map</a>
+    </div>
+  </div>
+  <p class="sim" data-sim hidden>Simulated traffic for demonstration — these are not real ships.</p>
+
+  <div class="kpis" data-kpis aria-live="polite"></div>
+
+  <div class="grid2">
+    <section class="card"><h2>Ship types</h2><div data-cat class="bars"></div><p class="note">Grouped from the two-digit AIS ship type. Colours match the map.</p></section>
+    <section class="card"><h2>Navigational status</h2><div data-nav class="bars"></div><p class="note">As set by the crew on the transponder; status 15 (not defined) is left out.</p></section>
+    <section class="card"><h2>Speed of moving vessels <small>knots, over 0.5 kn</small></h2><div data-speed class="cols"></div></section>
+    <section class="card"><h2>Length overall <small>metres, from AIS dimensions A + B</small></h2><div data-len class="cols"></div></section>
+    <section class="card"><h2>Flags <small>from the MMSI's MID, top 12</small></h2><div data-flag class="bars"></div><p class="note">The flag is read from the first three digits of the MMSI. A wrongly programmed MMSI shows the wrong flag.</p></section>
+    <section class="card"><h2>Age of last position <small>minutes</small></h2><div data-age class="cols"></div><p class="note">Coverage gaps and slow-reporting vessels show as older positions; AISPulse fades ships not heard for 30 minutes.</p></section>
+  </div>
+
+  <section class="card"><h2>Traffic density <small data-gridnote></small></h2>
+    <div class="dens-wrap"><div data-grid class="dens" role="img"></div></div>
+    <div class="legend" data-legend></div>
+    <p class="note">Each cell counts the vessels whose last position falls in it, north up. The box covers the central 96 % of positions, so a single far-off ship does not stretch it.</p>
+  </section>
+
+  <section class="card"><h2>Data completeness</h2><div data-comp class="bars"></div>
+    <p class="note">How much of the static data the region's ships actually broadcast. Class B units send no IMO number, draught or destination.</p></section>
+  <p class="small muted" data-attr></p>
+</AppShell>
+
+<script>
+  import { Fleet, type Source } from '../../lib/ais/model';
+  import { makeFeeds } from '../../lib/feeds';
+  import { REGION, isRegion } from '../../lib/regions';
+  import { computeStats, type Bin } from '../../lib/stats';
+  import { catColour, type Category } from '../../lib/ais/codes';
+
+  const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+  const $ = <T extends Element>(s: string) => document.querySelector<T>(s)!;
+  const fleet = new Fleet(), feeds = makeFeeds(fleet);
+  const sel = $<HTMLSelectElement>('[data-region]');
+  const rq = new URLSearchParams(location.search).get('r');
+  let region: Source = isRegion(rq) ? rq : 'baltic'; sel.value = region;
+  const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
+  const f1 = (x: number | null) => (x == null ? '—' : x.toFixed(1));
+
+  /** horizontal bars: label, bar, value — the label carries identity, colour only follows it */
+  function bars(host: Element, bins: (Bin & { key?: string })[], total: number, colour?: (b: Bin & { key?: string }) => string) {
+    const max = Math.max(1, ...bins.map((b) => b.n));
+    host.innerHTML = bins.length ? bins.map((b) => `<div class="bar" title="${esc(b.label)}: ${b.n} (${pct(b.n, total)} %)">
+      <span class="bl">${colour ? `<i style="background:${colour(b)}"></i>` : ''}${esc(b.label)}</span>
+      <span class="bt"><span class="bf${b.n ? '' : ' zero'}" style="width:${(b.n / max) * 100}%;${colour ? `background:${colour(b)}` : ''}"></span></span>
+      <span class="bv">${b.n}<small>${pct(b.n, total)} %</small></span></div>`).join('') : '<p class="note">No data yet.</p>';
+  }
+  /** vertical columns for histograms */
+  function columns(host: Element, bins: Bin[], unit: string) {
+    const max = Math.max(1, ...bins.map((b) => b.n)), total = bins.reduce((a, b) => a + b.n, 0);
+    host.innerHTML = `<div class="colrow">${bins.map((b) => `<div class="col" title="${esc(b.label)} ${unit}: ${b.n} (${pct(b.n, total)} %)">
+      <span class="cv">${b.n || ''}</span><span class="cb" style="height:${(b.n / max) * 100}%"></span><span class="cl">${esc(b.label)}</span></div>`).join('')}</div>`;
+  }
+
+  function render() {
+    const r = REGION[region], st = feeds[region].status;
+    const s = computeStats(fleet.list(region));
+    $('[data-status]').textContent = `${r.label} · ${st.msg || 'waiting'}${st.updated ? ` · updated ${new Date(st.updated).toLocaleTimeString()}` : ''}`;
+    $('[data-sim]').toggleAttribute('hidden', r.kind !== 'sim');
+    $('[data-attr]').innerHTML = r.attr;
+    $<HTMLAnchorElement>('[data-map]').href = `/?r=${region}`;
+    const k = (label: string, v: string | number, sub = '') => `<div class="kpi"><span>${label}</span><strong>${v}</strong>${sub ? `<small>${sub}</small>` : ''}</div>`;
+    $('[data-kpis]').innerHTML = k('Vessels', s.total, `${s.fresh} heard in the last 30 min`) + k('Moving', s.moving, `${pct(s.moving, s.total)} % over 0.5 kn`)
+      + k('At anchor', s.anchored, 'nav status 1') + k('Moored', s.moored, 'nav status 5')
+      + k('Median speed', f1(s.medianSog), 'kn, moving vessels') + k('Class A / B', `${s.classA} / ${s.classB}`, s.classUnknown ? `${s.classUnknown} not stated` : 'transponder class');
+    bars($('[data-cat]'), s.byCat.filter((b) => b.n), s.total, (b) => catColour(b.key as Category));
+    bars($('[data-nav]'), s.byNav, s.total);
+    columns($('[data-speed]'), s.speed, 'kn');
+    columns($('[data-len]'), s.lengths, 'm');
+    bars($('[data-flag]'), s.flags, s.total);
+    columns($('[data-age]'), s.age, 'min');
+    bars($('[data-comp]'), [
+      { label: 'IMO number', n: s.withImo }, { label: 'Dimensions', n: s.withDims }, { label: 'Destination', n: s.withDest },
+    ], s.total);
+    // density grid, north up
+    const g = s.grid, host = $<HTMLElement>('[data-grid]');
+    if (!g.cells.length) { host.innerHTML = '<p class="note">No positions yet.</p>'; $('[data-legend]').innerHTML = ''; $('[data-gridnote]').textContent = ''; return; }
+    const cols = Math.round((g.lon1 - g.lon0) / g.step), rows = Math.round((g.lat1 - g.lat0) / g.step);
+    const at = new Map(g.cells.map((c) => [`${Math.round((c.lat - g.lat0) / g.step)},${Math.round((c.lon - g.lon0) / g.step)}`, c]));
+    const level = (n: number) => (n ? Math.min(5, 1 + Math.floor((Math.log(n) / Math.log(Math.max(2, g.max))) * 4.999)) : 0);
+    host.style.gridTemplateColumns = `repeat(${cols}, minmax(12px, 1fr))`;
+    host.setAttribute('aria-label', `Density grid, ${rows} by ${cols} cells of ${g.step}°, busiest cell ${g.max} vessels`);
+    let html = '';
+    for (let i = rows - 1; i >= 0; i--) for (let j = 0; j < cols; j++) {
+      const c = at.get(`${i},${j}`), la = g.lat0 + i * g.step, lo = g.lon0 + j * g.step;
+      html += `<span class="d l${level(c?.n ?? 0)}" title="${la.toFixed(2)}° to ${(la + g.step).toFixed(2)}°, ${lo.toFixed(2)}° to ${(lo + g.step).toFixed(2)}°: ${c?.n ?? 0} vessels${c ? `, ${c.moving} moving` : ''}"></span>`;
+    }
+    host.innerHTML = html;
+    $('[data-gridnote]').textContent = `${g.step}° cells · ${g.lat0.toFixed(2)}° to ${g.lat1.toFixed(2)}° lat, ${g.lon0.toFixed(2)}° to ${g.lon1.toFixed(2)}° lon`;
+    $('[data-legend]').innerHTML = `<span>0</span>${[1, 2, 3, 4, 5].map((l) => `<i class="d l${l}"></i>`).join('')}<span>${g.max} vessels</span>`;
+  }
+
+  function start() {
+    for (const f of Object.values(feeds)) f.stop();
+    fleet.clear();
+    const f = feeds[region];
+    f.onStatus(() => render());
+    f.start(); render();
+  }
+  sel.addEventListener('change', () => { region = sel.value as Source; history.replaceState(null, '', `?r=${region}`); start(); });
+  start();
+  setInterval(render, 15_000);
+</script>
+
+<style>
+  .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 14px; }
+  h1 { margin: 0; font-size: 26px; } .page-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .actions select { height: 38px; padding: 0 10px; border: 1px solid var(--border-2); border-radius: var(--r-md); background: var(--card); color: var(--ink); }
+  .btn { display: inline-flex; align-items: center; height: 38px; padding: 0 14px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card); font-weight: 600; font-size: 13px; color: var(--ink-2); }
+  .sim { font-size: 12.5px; padding: 8px 12px; border-radius: var(--r-md); background: var(--warn-tint); color: var(--warn-ink); border: 1px solid var(--warn-line); }
+  .kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 560px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  :global(.kpi) { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-xl); background: var(--card); display: grid; gap: 2px; min-width: 0; }
+  :global(.kpi span) { font: 600 10.5px var(--font-mono); text-transform: uppercase; letter-spacing: .07em; color: var(--faint); }
+  :global(.kpi strong) { font: 700 22px var(--font-mono); letter-spacing: -.03em; color: var(--ink); }
+  :global(.kpi small) { font-size: 11.5px; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r-xl); padding: 14px 16px; min-width: 0; }
+  .grid2 + .card, .card + .card, .card + .small { margin-top: 14px; } .grid2 > .card { margin-top: 0; }
+  h2 { margin: 0 0 10px; font-size: 15px; } h2 small { font-weight: 500; color: var(--faint); font-size: 12px; margin-left: 6px; }
+  .note { font-size: 12px; color: var(--faint); margin: 8px 0 0; } .small { font-size: 12px; } .muted { color: var(--muted); }
+  :global(.bar) { display: grid; grid-template-columns: minmax(110px, 40%) 1fr 74px; align-items: center; gap: 8px; padding: 3px 0; font-size: 12.5px; }
+  :global(.bl) { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+  :global(.bl i) { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+  :global(.bt) { height: 12px; background: var(--plate); border-radius: 4px; overflow: hidden; }
+  :global(.bf) { display: block; height: 100%; background: var(--action); border-radius: 0 4px 4px 0; min-width: 2px; }
+  :global(.bf.zero) { min-width: 0; }
+  :global(.bv) { font: 600 12px var(--font-mono); color: var(--ink); text-align: right; white-space: nowrap; }
+  :global(.bv small) { font-weight: 500; color: var(--faint); margin-left: 6px; }
+  :global(.colrow) { display: flex; align-items: stretch; gap: 4px; height: 170px; padding-top: 4px; }
+  :global(.col) { flex: 1; display: grid; grid-template-rows: 16px 1fr 30px; align-items: end; justify-items: center; min-width: 0; }
+  :global(.cv) { font: 600 11px var(--font-mono); color: var(--ink-2); }
+  :global(.cb) { width: 100%; max-width: 38px; background: var(--action); border-radius: 4px 4px 0 0; align-self: end; min-height: 1px; }
+  :global(.cl) { font: 500 10px var(--font-mono); color: var(--faint); text-align: center; line-height: 1.2; align-self: start; padding-top: 4px; overflow-wrap: anywhere; }
+  .dens-wrap { overflow-x: auto; }
+  .dens { display: grid; gap: 2px; min-width: 300px; max-width: 640px; }
+  :global(.d) { aspect-ratio: 1; border-radius: 3px; background: var(--plate); display: block; }
+  :global(.d.l1) { background: color-mix(in srgb, var(--action) 18%, var(--card)); } :global(.d.l2) { background: color-mix(in srgb, var(--action) 36%, var(--card)); }
+  :global(.d.l3) { background: color-mix(in srgb, var(--action) 56%, var(--card)); } :global(.d.l4) { background: color-mix(in srgb, var(--action) 78%, var(--card)); }
+  :global(.d.l5) { background: var(--action); }
+  .legend { display: flex; align-items: center; gap: 4px; margin-top: 10px; font-size: 11.5px; color: var(--muted); }
+  :global(.legend i.d) { width: 16px; height: 16px; } .legend :global(span) { margin: 0 4px; }
+</style>

@@ -61,6 +61,7 @@ const fullTitle = pageKey === 'home' ? 'AISPulse — live vessel tracking and AI
   <div class="shell">
     <aside class="sidebar" aria-label="Pages and tools">
       <a class="nav-link" href="/" data-label="live map home">Live map</a>
+      <a class:list={['nav-link', { active: pageKey === 'tools' }]} href="/tools/" aria-current={pageKey === 'tools' ? 'page' : undefined} data-label="all tools index">All tools</a>
       {groups.map((g) => {
         const live = g.tools;
         const open = g.section === activeSection;
